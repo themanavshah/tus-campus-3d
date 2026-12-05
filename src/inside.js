@@ -647,9 +647,20 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
                 return { lo: true, hi: true, far: true, cLo: lo + INSET, cHi: hi - INSET, sHi: far - INSET };
               }
               // how far the room's floor goes on beyond each side of the stair
-              const beyond = (s, c, ds, dc) => { let d = 0; while (d < 0.61 && contains(S, ...atIn(f, s + ds * (d + 0.1), c + dc * (d + 0.1)))) d += 0.1; return d; };
+              const beyond = (s, c, ds, dc) => {
+                let d = 0;
+                while (d < 0.61 && contains(S, ...atIn(f, s + ds * (d + 0.1), c + dc * (d + 0.1)))) d += 0.1;
+                if (d > 0.55) return d; // open floor on this side
+                // a wall: to the centimetre, so the flights and the landing can be drawn right up to it
+                let e = 0;
+                while (e < 0.09 && contains(S, ...atIn(f, s + ds * (d + e + 0.01), c + dc * (d + e + 0.01)))) e += 0.01;
+                return Math.min(0.59, d + e);
+              };
               const lo = Math.max(beyond(run / 2, -half, 0, -1), beyond(end - 0.4, -half, 0, -1)), hi = Math.max(beyond(run / 2, half, 0, 1), beyond(end - 0.4, half, 0, 1)), far = Math.max(beyond(end, -half / 2, 1, 0), beyond(end, half / 2, 1, 0));
-              return { lo: lo < 0.6, hi: hi < 0.6, far: far < 0.6, cLo: -half - lo, cHi: half + hi, sHi: end + far };
+              // the face of each wall where it comes nearest, so nothing drawn up to it goes through it
+              const along = [0.2, run / 2, run - 0.2, end - 0.4], across = [-half + 0.2, -half / 2, half / 2, half - 0.2];
+              const nearLo = Math.min(...along.map((q) => beyond(q, -half, 0, -1))), nearHi = Math.min(...along.map((q) => beyond(q, half, 0, 1))), nearFar = Math.min(...across.map((c) => beyond(end, c, 1, 0)));
+              return { lo: lo < 0.6, hi: hi < 0.6, far: far < 0.6, cLo: Math.min(-half, -half - nearLo + INSET), cHi: Math.max(half, half + nearHi - INSET), sHi: Math.max(end, end + nearFar - INSET) };
             });
             best = { score, ok, f, half, run, end, steps: Math.max(9, Math.min(16, Math.round(run / 0.28))), wall };
         }
@@ -678,6 +689,30 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       core.side[j] = { ...w, c0: w.lo ? w.cLo : -core.half, c1: w.hi ? w.cHi : core.half, s1: w.far ? Math.max(core.end, w.sHi) : core.end };
     });
     core.snug = { lo: best.wall.some((w) => w.lo), hi: best.wall.some((w) => w.hi), far: best.wall.some((w) => w.far) };
+    /** The opening in floor j over the stair from the floor below: never wider than the room underneath, or it would cut the floor away over that room's walls. */
+    core.hole = (j) => {
+      const side = core.side[j], below = core.side[j - 1];
+      let lo = side.c0 - (side.lo ? 0.5 : 0), hi = side.c1 + (side.hi ? 0.5 : 0), far = side.s1 + (side.far ? 0.5 : 0);
+      if (below && below.lo) lo = Math.max(lo, below.c0 - INSET);
+      if (below && below.hi) hi = Math.min(hi, below.c1 + INSET);
+      if (below && below.far) far = Math.min(far, below.s1 + INSET);
+      return { lo, hi, far };
+    };
+    /** How far out the two flights from floor j go: to the wall where the stair stands against one. `top` is flight B where it passes through the floor above. */
+    core.reach = (j) => {
+      const side = core.side[j];
+      const a = side.lo ? side.c0 : -core.half, b = side.hi ? side.c1 : core.half;
+      return { a, b, top: core.side[j + 1] ? Math.max(core.half, Math.min(b, core.side[j + 1].c1)) : b };
+    };
+    // where a walker's feet may go on the flights from each floor
+    core.lane = [];
+    js.forEach((j) => {
+      const side = core.side[j];
+      core.lane[j] = {
+        lo: side.lo ? Math.min(side.c0 + 0.3, -core.half + 0.22) : -core.half + (core.snug.lo ? 0.22 : 0.06),
+        hi: side.hi ? Math.max(side.c1 - 0.3, core.half - 0.22) : core.half - (core.snug.hi ? 0.22 : 0.06),
+      };
+    });
     /** Is the point inside the stair's part of the plan on floor j? */
     core.holds = (j, x, z) => {
       const side = core.side[j];
@@ -697,11 +732,10 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     let polys = [sp.rings];
     for (const core of cores) {
       if (!storey(core, j - 1)) continue;
-      const side = core.side[j];
-      const lo = side.c0 - (side.lo ? 0.5 : 0), hi = side.c1 + (side.hi ? 0.5 : 0), far = side.s1 + (side.far ? 0.5 : 0);
+      // the space the stair stands in, or one drawn over it on the map
+      if (core.sp[j] !== sp) { const [x, , z] = core.at(core.end / 2, 0); if (!contains(sp, x, z)) continue; }
+      const { lo, hi, far } = core.hole(j);
       const corners = [core.at(0, lo), core.at(far, lo), core.at(far, hi), core.at(0, hi)].map(([x, , z]) => [x, z]);
-      const xs = corners.map((q) => q[0]), zs = corners.map((q) => q[1]);
-      if (Math.max(...xs) < sp.box[0] || Math.min(...xs) > sp.box[2] || Math.max(...zs) < sp.box[1] || Math.min(...zs) > sp.box[3]) continue;
       const S = ([x, z]) => core.sOf(x, z)[0], C = ([x, z]) => core.sOf(x, z)[1];
       polys = polys.flatMap((rings) => {
         // wholly inside the floor: a hole. Otherwise the floor is what lies on each side of the opening.
@@ -710,11 +744,14 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         if (within) return [[...rings, corners]];
         const ring = rings[0];
         const beyond = clipRing(ring, (p) => -S(p));
-        const parts = [clipRing(ring, S)];
-        if (!side.lo) parts.push(clipRing(beyond, (p) => C(p) - lo));
-        if (!side.hi) parts.push(clipRing(beyond, (p) => hi - C(p)));
-        if (!side.far) parts.push(clipRing(clipRing(clipRing(beyond, (p) => lo - C(p)), (p) => C(p) - hi), (p) => far - S(p)));
-        return parts.filter((r) => r.length >= 3).map((r) => [r]);
+        const parts = [
+          clipRing(ring, S),
+          clipRing(beyond, (p) => C(p) - lo),
+          clipRing(beyond, (p) => hi - C(p)),
+          clipRing(clipRing(clipRing(beyond, (p) => lo - C(p)), (p) => C(p) - hi), (p) => far - S(p)),
+        ].filter((r) => r.length >= 3);
+        // an opening already cut for another stair stays with the piece it lies in
+        return parts.map((r) => [r, ...rings.slice(1).filter((h) => inRing(h[0][0], h[0][1], r))]);
       });
     }
     return polys;
@@ -1158,29 +1195,62 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       }
     }
 
-    // ---- stairs
+    // ---- stairs: two solid flights and a half landing, each with its strings, a smooth underside and its rails
+    const SOFFIT = '#dde1e6', NOSING = '#a9b3c1';
     for (const core of cores) {
       const { run, half, steps } = core;
       const g = run / steps, rise = H / 2 / steps;
+      const WELL = 0.06, WAIST = 0.07, LT = rise + WAIST; // half the gap between the flights, the thickness under a tread, the landing slab
       const A = core.at;
-      const slab = (s0, s1, c0, c1, y0, y1, hex, opts) => { const a = A(s0, (c0 + c1) / 2), b = A(s1, (c0 + c1) / 2); plain.bar(a[0], a[2], b[0], b[2], Math.abs(c1 - c0), y0, y1, hex, opts); };
+      const box = (s0, s1, c0, c1, y0, y1, hex, opts) => { const a = A(s0, (c0 + c1) / 2), b = A(s1, (c0 + c1) / 2); plain.bar(a[0], a[2], b[0], b[2], Math.abs(c1 - c0), y0, y1, hex, opts); };
       const guard = (Fj, s0, c0, s1, c1, y, solid = true) => { const a = A(s0, c0), b = A(s1, c1); balustrade(Fj, a[0], a[2], b[0], b[2], y, { solid }); };
-      const panel = (Fj, s0, c0, s1, c1, ya, yb, y) => {
-        // a wall closing the space under the stair, up to its underside
+      const block = (Fj, s0, c0, s1, c1, h = 0.05) => { const a = A(s0, c0), b = A(s1, c1); solidSeg(Fj, a[0], a[2], b[0], b[2], h); };
+      // a steel string along a flight: [s, bottom, top] wherever its slope changes
+      const string = (c, t, pts) => {
+        const lo = c - t / 2, hi = c + t / 2;
+        for (let k = 0; k + 1 < pts.length; k++) {
+          const [s0, b0, t0] = pts[k], [s1, b1, t1] = pts[k + 1];
+          for (const cc of [lo, hi]) plain.quad(A(s0, cc, b0), A(s1, cc, b1), A(s1, cc, t1), A(s0, cc, t0), PAL.steel);
+          plain.quad(A(s0, lo, t0), A(s1, lo, t1), A(s1, hi, t1), A(s0, hi, t0), PAL.steel, { k: 1.5 });
+          plain.quad(A(s0, lo, b0), A(s1, lo, b1), A(s1, hi, b1), A(s0, hi, b0), PAL.steel, { k: 0.8 });
+        }
+        for (const [s, b0, t0] of [pts[0], pts[pts.length - 1]]) plain.quad(A(s, lo, b0), A(s, hi, b0), A(s, hi, t0), A(s, lo, t0), PAL.steel);
+      };
+      // blockwork from the floor up to a sloping top: the space under a flight, closed in
+      const under = (Fj, s0, c0, s1, c1, h0, h1) => {
         const a = A(s0, c0), b = A(s1, c1);
-        plain.quad([a[0], y, a[2]], [b[0], y, b[2]], [b[0], y + yb, b[2]], [a[0], y + ya, a[2]], PAL.wall);
-        solidSeg(Fj, a[0], a[2], b[0], b[2], 0.05);
+        const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+        if (len < 0.02 || (h0 < 0.02 && h1 < 0.02)) return;
+        wallM.quad([a[0], Fj.y, a[2]], [b[0], Fj.y, b[2]], [b[0], Fj.y + h1, b[2]], [a[0], Fj.y + h0, a[2]], PAL.wall, { uv: [[0, 0], [len / WALL_TILE, 0], [len / WALL_TILE, h1 / CEIL], [0, h0 / CEIL]] });
+      };
+      // balusters under a timber rail from s = 0 at height ya to s = run at height yb; against a wall, the rail alone on brackets
+      const rail = (c, ya, yb, wall = 0) => {
+        const top = wall ? 0.92 : 1.0;
+        if (wall) {
+          for (let s = 0.35; s < run; s += 1.1) { const yy = ya + ((yb - ya) * s) / run + top; const p = A(s, c), q = A(s, c + wall * 0.09); plain.bar(p[0], p[2], q[0], q[2], 0.03, yy - 0.05, yy, PAL.steel, { bottom: true }); }
+        } else {
+          const n = Math.round(run / 0.13);
+          for (let i = 0; i <= n; i++) {
+            const s = (run * i) / n, yy = ya + ((yb - ya) * i) / n;
+            const w = i % 12 === 0 || i === n ? 0.03 : 0.014;
+            plain.quad(A(s - w, c, yy + 0.02), A(s + w, c, yy + 0.02), A(s + w, c, yy + 1.0), A(s - w, c, yy + 1.0), PAL.steel);
+            plain.quad(A(s, c - w, yy + 0.02), A(s, c + w, yy + 0.02), A(s, c + w, yy + 1.0), A(s, c - w, yy + 1.0), PAL.steel);
+          }
+        }
+        const a0 = ya + top, b0 = yb + top;
+        plain.quad(A(0, c - 0.035, a0 + 0.06), A(run, c - 0.035, b0 + 0.06), A(run, c + 0.035, b0 + 0.06), A(0, c + 0.035, a0 + 0.06), PAL.handrail);
+        plain.quad(A(0, c - 0.035, a0), A(run, c - 0.035, b0), A(run, c - 0.035, b0 + 0.06), A(0, c - 0.035, a0 + 0.06), PAL.handrail, { k: 0.9 });
+        plain.quad(A(0, c + 0.035, a0), A(run, c + 0.035, b0), A(run, c + 0.035, b0 + 0.06), A(0, c + 0.035, a0 + 0.06), PAL.handrail, { k: 0.9 });
+        plain.quad(A(0, c - 0.035, a0), A(run, c - 0.035, b0), A(run, c + 0.035, b0), A(0, c + 0.035, a0), PAL.handrail, { k: 0.75 });
       };
       for (const j of core.js) {
         const Fj = F[j], y = Fj.y, side = core.side[j];
         const up = storey(core, j), down = storey(core, j - 1);
         const stand = !down && up; // the foot of the stair: floor all round it
-        // guards across the landing wherever no flight leaves it
-        const spans = [[-0.06, 0.06]];
-        if (side.lo) spans.push([side.c0, -half]);
-        if (side.hi) spans.push([half, side.c1]);
-        if (!up) spans.push([-half, -0.06]);
-        if (!down && !(stand && !side.hi)) spans.push([0.06, half]);
+        // guards across the level landing wherever no flight leaves it
+        const spans = [[-WELL, WELL]];
+        if (!up) spans.push([side.lo ? side.c0 : -half, -WELL]);
+        if (down) { const from = core.reach(j - 1).top; if (side.hi && side.c1 - from > 0.1) spans.push([from, side.c1]); }
         spans.sort((p, q) => p[0] - q[0]);
         let from = null, to = null;
         const flush = () => { if (from != null && to - from > 0.08) guard(Fj, 0, from, 0, to, y); };
@@ -1191,53 +1261,64 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         flush();
         if (down) {
           // the edge of the floor round the opening, and a guard wherever it is not a wall
-          const edge = (s0, c0, s1, c1) => { const a = A(s0, c0), b = A(s1, c1); plain.quad([a[0], y - SLAB, a[2]], [b[0], y - SLAB, b[2]], [b[0], y, b[2]], [a[0], y, a[2]], PAL.fascia); };
-          edge(0, side.c0, 0, side.c1);
-          if (!side.lo) { edge(0, -half, side.s1, -half); if (!up) guard(Fj, 0, -half - 0.04, side.s1, -half - 0.04, y); else guard(Fj, run, -half - 0.04, side.s1, -half - 0.04, y); }
-          if (!side.hi) { edge(0, half, side.s1, half); guard(Fj, 0, half + 0.04, side.s1, half + 0.04, y); }
-          if (!side.far) { edge(side.s1, side.c0, side.s1, side.c1); guard(Fj, side.s1 + 0.04, side.c0 - 0.04, side.s1 + 0.04, side.c1 + 0.04, y); }
+          const hole = core.hole(j);
+          const edge = (s0, c0, s1, c1) => { const a = A(s0, c0), b = A(s1, c1); plain.quad([a[0], y - SLAB, a[2]], [b[0], y - SLAB, b[2]], [b[0], y + 0.004, b[2]], [a[0], y + 0.004, a[2]], PAL.fascia); };
+          edge(0, hole.lo, 0, hole.hi);
+          // a side is open when the floor goes on past it: a room wider than the one below leaves a strip beside the opening
+          const openLo = !side.lo || hole.lo > side.c0 + 0.1, openHi = !side.hi || hole.hi < side.c1 - 0.1, openFar = !side.far || hole.far < side.s1 - 0.1;
+          if (openLo) { edge(0, hole.lo, hole.far, hole.lo); guard(Fj, up ? run : 0, hole.lo - 0.04, hole.far, hole.lo - 0.04, y, !side.lo); }
+          if (openHi) { edge(0, hole.hi, hole.far, hole.hi); guard(Fj, 0, hole.hi + 0.04, hole.far, hole.hi + 0.04, y, !side.hi); }
+          if (openFar) { edge(hole.far, hole.lo, hole.far, hole.hi); guard(Fj, hole.far + 0.04, hole.lo - (openLo ? 0.04 : 0), hole.far + 0.04, hole.hi + (openHi ? 0.04 : 0), y, !side.far); }
         }
         if (!up) continue;
         const mid = y + H / 2;
+        const { a, b, top: bTop } = core.reach(j); // how far out each flight goes: to the wall where the stair stands against one
+        const la = side.lo ? a : a - 0.06, lb = side.hi ? b : b + 0.06, ls = side.far ? side.s1 : side.s1 + 0.06; // the half landing, out over the strings
         // flight A rises away from the entry on the low side, flight B comes back on the high side
+        // each flight between two lines: the backs of its treads above, its underside below
+        const backA = (s) => y + (s / g) * rise, baseA = (s) => Math.max(stand ? y : -Infinity, y + (s / g - 1) * rise - WAIST);
+        const backB = (t) => mid + (t / g) * rise, baseB = (t) => mid + (t / g - 1) * rise - WAIST;
         for (let i = 0; i < steps; i++) {
-          const ya = y + (i + 1) * rise;
-          slab(i * g, (i + 1) * g, -half, -0.06, ya - rise - 0.14, ya, PAL.steel, { topHex: PAL.tread, bottom: true });
-          const yb = mid + (i + 1) * rise;
-          slab(run - (i + 1) * g, run - i * g, 0.06, half, yb - rise - 0.14, yb, PAL.steel, { topHex: PAL.tread, bottom: true });
+          const ya = y + (i + 1) * rise, yb = mid + (i + 1) * rise;
+          box(i * g, (i + 1) * g, a, -WELL, ya - rise - WAIST, ya, PAL.steel, { topHex: PAL.tread });
+          plain.quad(A(i * g, a, ya + 0.005), A(i * g + 0.05, a, ya + 0.005), A(i * g + 0.05, -WELL, ya + 0.005), A(i * g, -WELL, ya + 0.005), NOSING);
+          const wide = yb > y + H - SLAB - 0.01 ? bTop : b; // the last steps pass through the floor above
+          box(run - (i + 1) * g, run - i * g, WELL, wide, yb - rise - WAIST, yb, PAL.steel, { topHex: PAL.tread });
+          plain.quad(A(run - i * g - 0.05, WELL, yb + 0.005), A(run - i * g, WELL, yb + 0.005), A(run - i * g, wide, yb + 0.005), A(run - i * g - 0.05, wide, yb + 0.005), NOSING);
         }
-        slab(run, side.s1, side.c0, side.c1, mid - 0.16, mid, PAL.steel, { topHex: PAL.tread, bottom: true });
-        // balustrades down both sides of each flight
-        const rail = (c, ya, yb) => {
-          // from s = 0 at height ya to s = run at height yb
-          const n = Math.round(run / 0.13);
-          for (let i = 0; i <= n; i++) {
-            const s = (run * i) / n, yy = ya + ((yb - ya) * i) / n;
-            const w = i % 12 === 0 || i === n ? 0.03 : 0.014;
-            plain.quad(A(s - w, c, yy + 0.02), A(s + w, c, yy + 0.02), A(s + w, c, yy + 1.0), A(s - w, c, yy + 1.0), PAL.steel);
-            plain.quad(A(s, c - w, yy + 0.02), A(s, c + w, yy + 0.02), A(s, c + w, yy + 1.0), A(s, c - w, yy + 1.0), PAL.steel);
-          }
-          const a0 = ya + 1.0, b0 = yb + 1.0;
-          plain.quad(A(0, c - 0.035, a0 + 0.06), A(run, c - 0.035, b0 + 0.06), A(run, c + 0.035, b0 + 0.06), A(0, c + 0.035, a0 + 0.06), PAL.handrail);
-          plain.quad(A(0, c - 0.035, a0), A(run, c - 0.035, b0), A(run, c - 0.035, b0 + 0.06), A(0, c - 0.035, a0 + 0.06), PAL.handrail, { k: 0.9 });
-          plain.quad(A(0, c + 0.035, a0), A(run, c + 0.035, b0), A(run, c + 0.035, b0 + 0.06), A(0, c + 0.035, a0 + 0.06), PAL.handrail, { k: 0.9 });
-        };
+        box(run, ls, la, lb, mid - LT, mid, PAL.steel, { topHex: PAL.tread });
+        // the undersides: one smooth slope under each flight, flat under the landing
+        const foot = stand ? Math.min(run - g, g * (1 + WAIST / rise)) : 0; // where the underside of flight A leaves the floor
+        const e = 0.006;
+        plain.quad(A(foot, a, baseA(foot) - e), A(run, a, baseA(run) - e), A(run, -WELL, baseA(run) - e), A(foot, -WELL, baseA(foot) - e), SOFFIT);
+        plain.quad(A(run, WELL, baseB(0) - e), A(0, WELL, baseB(run) - e), A(0, b, baseB(run) - e), A(run, b, baseB(0) - e), SOFFIT);
+        plain.quad(A(run, la, mid - LT - e), A(ls, la, mid - LT - e), A(ls, lb, mid - LT - e), A(run, lb, mid - LT - e), SOFFIT);
+        // strings the treads sit on: down the middle, and down the outside where the flight does not die into a wall
+        const lineA = (foot > 0.01 ? [0, foot, run] : [0, run]).map((s) => [s, baseA(s), backA(s) + 0.02]);
+        const lineB = [0, run].map((t) => [run - t, baseB(t), backB(t) + 0.02]);
+        string(-WELL + 0.02, 0.04, lineA);
+        string(WELL - 0.02, 0.04, lineB);
+        if (!side.lo) string(a - 0.03, 0.06, lineA);
+        if (!side.hi) string(b + 0.03, 0.06, lineB);
         // the pair of rails between the two flights keeps a walker in one lane, so the newel at the foot is never met head on
-        { const a = A(0, 0), b = A(run, 0); solidSeg(Fj, a[0], a[2], b[0], b[2], 0.11); if (F[j + 1]) solidSeg(F[j + 1], a[0], a[2], b[0], b[2], 0.11); }
-        rail(-half + 0.03, y, mid);
+        block(Fj, 0, 0, run, 0, 0.11);
+        if (F[j + 1]) block(F[j + 1], 0, 0, run, 0, 0.11);
+        if (side.lo) rail(a + 0.09, y, mid, -1); else rail(a + 0.03, y, mid);
         rail(-0.09, y, mid);
         rail(0.09, y + H, mid);
-        rail(half - 0.03, y + H, mid);
+        if (side.hi) rail(Math.min(b, bTop) - 0.09, y + H, mid, 1); else rail(b - 0.03, y + H, mid);
         // round the half landing, where it does not stand against a wall
         if (!side.lo) guard(Fj, run, -half + 0.03, side.s1, -half + 0.03, mid, false);
         if (!side.hi) guard(Fj, run, half - 0.03, side.s1, half - 0.03, mid, false);
         if (!side.far) guard(Fj, side.s1 - 0.03, -half + 0.03, side.s1 - 0.03, half - 0.03, mid, false);
         if (!stand) continue;
-        // at the foot, the space under the flights is closed in
-        const low = (s) => Math.max(0, (s / run) * (H / 2) - 0.3), high = (s) => H - (s / run) * (H / 2) - 0.3;
-        if (!side.lo) { panel(Fj, 0, -half - 0.02, run, -half - 0.02, low(0), low(run), y); panel(Fj, run, -half - 0.02, side.s1, -half - 0.02, H / 2 - 0.16, H / 2 - 0.16, y); }
-        if (!side.hi) { panel(Fj, 0, half + 0.02, run, half + 0.02, high(0), high(run), y); panel(Fj, run, half + 0.02, side.s1, half + 0.02, H / 2 - 0.16, H / 2 - 0.16, y); panel(Fj, 0, 0.06, 0, half + 0.02, H - 0.3, H - 0.3, y); }
-        if (!side.far) panel(Fj, side.s1 + 0.02, -half - 0.02, side.s1 + 0.02, half + 0.02, H / 2 - 0.16, H / 2 - 0.16, y);
+        // at the foot the space under the flights is walled in, up to their undersides
+        const low = H / 2 - LT;
+        if (!side.lo) { under(Fj, foot, la, run, la, baseA(foot) - y, low); under(Fj, run, la, ls, la, low, low); block(Fj, 0, la + 0.02, ls, la + 0.02); }
+        if (!side.hi) { under(Fj, 0, lb, run, lb, baseB(run) - y, low); under(Fj, run, lb, ls, lb, low, low); block(Fj, 0, lb - 0.02, ls, lb - 0.02); }
+        if (!side.far) { under(Fj, ls, la, ls, lb, low, low); block(Fj, ls - 0.02, la, ls - 0.02, lb); }
+        under(Fj, 0, -WELL, 0, lb, CEIL, CEIL); // beside the way up: a wall to the floor above
+        block(Fj, 0, WELL, 0, lb - 0.02);
       }
     }
 
@@ -1255,6 +1336,12 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       slab(r1, r2, y + H / 2 - 0.16, y + H / 2, PAL.steel, { topHex: PAL.tread, bottom: true });
       slab(run - 0.02, run + 0.3, y + H - 0.02, y + H + 0.012, PAL.steel); // the threshold onto the gallery
       const K = [[0, 0], [r1, H / 2], [r2, H / 2], [run, H]]; // the line of the nosings
+      // one smooth underside from string to string
+      for (let k = 0; k < K.length - 1; k++) {
+        const [s0, h0] = K[k], [s1, h1] = K[k + 1];
+        const b0 = y + Math.max(0, h0 - 0.335), b1 = y + Math.max(0, h1 - 0.335);
+        plain.quad(A(s0, -half, b0), A(s1, -half, b1), A(s1, half, b1), A(s0, half, b0), SOFFIT);
+      }
       for (const c of [-half - 0.03, half + 0.03]) {
         for (let k = 0; k < K.length - 1; k++) {
           const [s0, h0] = K[k], [s1, h1] = K[k + 1];
@@ -1372,9 +1459,9 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       if (s < 0 || Math.abs(c) > core.half + 3) continue;
       let hit = false;
       for (const j of core.js) if (core.holds(j, x, z)) { taken |= 1 << j; hit = true; }
-      if (!hit || s > core.end - (core.snug.far ? 0.25 : 0) || c < -core.half + (core.snug.lo ? 0.22 : 0.06) || c > core.half - (core.snug.hi ? 0.22 : 0.06)) continue;
+      if (!hit || s > core.end - (core.snug.far ? 0.25 : 0)) continue;
       for (const j of core.js) {
-        if (!storey(core, j)) continue;
+        if (!storey(core, j) || c < core.lane[j].lo || c > core.lane[j].hi) continue;
         const y = F[j].y;
         if (s >= core.run) heights.push(y + H / 2);
         else if (c < 0) heights.push(y + ((s / core.run) * H) / 2);
