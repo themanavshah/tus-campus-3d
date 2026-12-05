@@ -1,0 +1,118 @@
+# TUS Athlone Campus in 3D
+
+A 3D map of the TUS Athlone campus that runs in the browser. Search for a room, look at any floor of any building, take a walk through the campus, and walk inside the Engineering Building, the Main Building and the International Arena.
+
+![The campus from the south east, with the International Arena in front](docs/campus.png)
+
+It was built for HackAthlone, the NASA Space Apps Challenge event hosted at TUS Athlone, so that people can find the venues and their rooms before they arrive.
+
+## What you can do
+
+- **See the whole campus.** Ten buildings on real ground levels, with the roads, footpaths, pitches and trees around them.
+- **Find a room.** Search 1,400 rooms and places by name or number. The map flies to the room and shows its floor.
+- **Look at any floor.** Pick a building, then a floor, to see its plan with every room labelled.
+- **Walk through the campus.** Follow the footpath from the Dublin Road gate past each venue, or switch on Free mode and go anywhere.
+- **Walk inside three buildings.** Corridors, stairs, lifts and the main rooms of the Engineering Building, the Main Building and the International Arena.
+
+| | |
+| --- | --- |
+| ![A floor plan of the Engineering Building](docs/floor-plan.png) | ![The athletics hall in the International Arena](docs/arena-hall.png) |
+| A floor of the Engineering Building | The athletics hall in the International Arena |
+| ![The library in the Main Building](docs/main-library.png) | ![The canteen in the Main Building](docs/main-canteen.png) |
+| The library in the Main Building | The canteen in the Main Building |
+| ![The warm up track above the athletics hall](docs/arena-warm-up-gallery.png) | ![The Douglas Hyde Theatre](docs/main-theatre.png) |
+| The warm up track above the athletics hall | The Douglas Hyde Theatre |
+
+## Run it
+
+You need Node 20 or later and pnpm.
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Then open http://localhost:5187.
+
+`pnpm build` makes a static site in `dist` that can be hosted anywhere.
+
+## Controls
+
+| Where | Keys |
+| --- | --- |
+| Map | Drag to move, scroll to zoom, right drag to turn. The buttons on the right switch floors, 2D and 3D, and the walk. |
+| Walk through | Up and down arrows follow the path. `F` switches Free mode on and off. `Esc` ends the walk. |
+| Free mode | `W` `A` `S` `D` or the arrows to move, drag to look, `E` and `Q` to rise and fall, `Shift` to go faster. |
+| Going inside | Press `E` near an open door, or walk at the door in Free mode. |
+| Inside | `W` `A` `S` `D` or the arrows to move, drag to look, `G` `1` `2` to take the lift. `E` at a door or `Esc` to leave. |
+
+On a phone or tablet the same controls appear as buttons on the screen.
+
+## How it is made
+
+There is no modelling software and no model files. Everything on screen is generated in the browser from three sets of data.
+
+1. **Floor plans** come from the public TUS Athlone Campus map on Mappedin. `scripts/build-data.mjs` turns that map into `public/data/campus.json`: every room, wall, door, stair and lift, in metres.
+2. **Surroundings** come from OpenStreetMap. `scripts/build-context.mjs` turns them into the roads, paths, pitches and neighbouring buildings.
+3. **Ground levels** come from open LiDAR flown for the Office of Public Works. `scripts/build-terrain.mjs` turns the survey tiles into the terrain the map is draped over.
+
+`pnpm data` runs all three.
+
+The outsides of the three venues are written by hand as code, from photographs, in `src/buildings`. The other seven buildings are plain blocks raised from their floor plans.
+
+The insides are generated from the floor plans. The corridors, walls, doors and room names are the real ones. Rooms that are open to walk into are furnished to suit what they are: a canteen gets tables, the library gets shelves, the Arena gets its track.
+
+## Project layout
+
+```
+index.html
+src/
+  main.js              scene, camera, state and picking
+  ui.js                panel, search, floor picker and buttons
+  kit.js               shared shapes and materials
+  terrain.js           the ground
+  ground.js            roads, footpaths and planting inside the college
+  buildings/           the outside of each building
+  interiors.js         floor plans on the map
+  inside.js            walking inside a building
+  inside-fit.js        what stands in the rooms
+  route.js, walk.js    the walk through the campus
+scripts/
+  build-data.mjs       Mappedin map to campus.json
+  build-context.mjs    OpenStreetMap extract to context.json
+  build-terrain.mjs    LiDAR tiles to terrain
+  check-inside.mjs     walks every interior and reports what it could not reach
+  check-route.mjs      checks the walk stays on footpaths and crossings
+  shot.mjs             screenshots of any view
+source/                the raw map, OpenStreetMap extract and LiDAR tiles
+public/data/           the data the page loads
+```
+
+## Checks
+
+With the dev server running:
+
+```bash
+node scripts/check-inside.mjs     # every floor and staircase can be reached on foot
+node scripts/check-route.mjs      # the walk keeps to footpaths and zebra crossings
+node scripts/shot.mjs out.png "b=arena&az=0&el=25&dist=200"
+```
+
+The checks and the screenshot tool use Google Chrome through `playwright-core`.
+
+## What is real and what is assumed
+
+- Room layouts, room names, doors and the positions of stairs and lifts are from the campus map.
+- Ground levels are from a 2011 survey. The Mary Ward Centre and the finished Arena were built after it, so the levels round them are estimates.
+- The shape of each staircase is assumed. The map gives a point for each stair, not its layout.
+- The Arena's hall follows photographs and published descriptions of the track. The furniture and finishes in the Main Building are generic.
+- Items on the ground that could not be seen in aerial photographs are marked `assumed` in `src/campus-ground-data.js`.
+
+## Data and credits
+
+- Floor plans from the TUS Athlone Campus map on Mappedin.
+- Surroundings © OpenStreetMap contributors, under the Open Database License.
+- Ground levels contain Irish Public Sector Data (Geological Survey Ireland and the Office of Public Works), licensed under CC BY 4.0.
+- Rendering with three.js.
+
+This is an independent project. It is not an official TUS map.
