@@ -37,6 +37,11 @@ button.label-room:hover { color: var(--blue); }
 .label-room.is-active { background: var(--blue); color: #fff; text-shadow: none; padding: 4px 9px; border-radius: 999px; font-size: 12.5px; box-shadow: 0 2px 8px rgba(31, 111, 235, 0.4); z-index: 2; }
 .label-icon { width: 20px; height: 20px; border-radius: 50%; background: #fff; color: #5b6b80; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(11, 37, 69, 0.25); }
 .label-icon svg { width: 13px; height: 13px; }
+/* pins and tags handed over by a page that embeds the map */
+.label-pin { min-width: 30px; height: 30px; padding: 0 8px; border-radius: 999px; background: var(--blue); color: #fff; font-size: 14px; font-weight: 800; line-height: 30px; text-align: center; box-shadow: 0 2px 8px rgba(11, 37, 69, 0.3), 0 0 0 2px #fff; cursor: pointer; z-index: 2; }
+.label-pin:hover, .label-pin.is-active { background: var(--ink); }
+.label-pin.is-active { z-index: 3; }
+.label-tag { padding: 2px 8px; border-radius: 6px; background: #fff; color: var(--ink); font-size: 11.5px; font-weight: 700; box-shadow: 0 1px 4px rgba(11, 37, 69, 0.22); }
 
 /* ---- panel */
 .panel {
@@ -176,6 +181,17 @@ button.label-room:hover { color: var(--blue); }
   .is-inside .credit { left: 164px; }
 }
 
+/* ---- inside another page: no search or building list, the panel only names the open building */
+.is-embed .panel { left: 12px; top: 12px; width: auto; min-width: 200px; max-width: 250px; }
+.is-embed .panel:not(.has-building), .is-embed .panel-head, .is-embed .results, .is-embed .rooms-title, .is-embed .rooms { display: none; }
+.is-embed .panel-body { padding: 12px 14px; }
+.is-embed .panel h2.building-title { font-size: 17px; margin-bottom: 10px; }
+.is-embed .walk-inside { margin: 6px 0 0; }
+.is-embed .credit { max-width: calc(100% - 96px); }
+@media (max-width: 900px) { .is-embed .credit { display: none; } } /* a small frame has no room for it: the page that embeds the map carries the credits */
+.is-embed .settings-btn, .is-embed .zoom-btn { display: none; }
+.is-embed .floor-switch { top: 88px; transform: none; }
+
 .ui-hidden .inside-map, .ui-hidden .settings, .ui-hidden .compass, .ui-hidden .panel, .ui-hidden .map-buttons, .ui-hidden .credit, .ui-hidden .floor-switch, .ui-hidden .walk-hud { display: none !important; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
@@ -216,4 +232,7 @@ button.label-room:hover { color: var(--blue); }
   .panel.has-building ~ .credit { bottom: auto; top: 64px; right: 60px; text-align: left; }
   .is-walking .credit, .is-walking .panel.has-building ~ .credit { bottom: auto; top: 6px; left: 8px; right: 68px; max-width: none; text-align: left; }
   .is-inside .credit, .is-inside .panel.has-building ~ .credit { left: 112px; }
+  .is-embed .floor-switch { top: 12px; }
+  .is-embed .map-buttons, .is-embed .panel.has-building ~ .map-buttons { top: 70px; }
+  .is-embed .panel { left: 8px; top: auto; max-width: none; }
 }

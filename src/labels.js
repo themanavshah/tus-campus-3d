@@ -22,7 +22,8 @@ export class Labels {
 
   /**
    * items: [{ kind, text, x, y, z, weight, icon?, html?, onClick?, size? (metres across, for hiding small rooms),
-   *   test? (shown only while it returns true),
+   *   test? (shown only while it returns true), free? (never hidden for overlapping another label),
+   *   lift? (pixels it may move up the screen to get clear of a label already placed, before it is hidden instead),
    *   keep? (returns { left, top, right, bottom, always }: the label is moved to stay inside those screen margins,
    *     and with `always` it waits at the edge of the screen even when its point is out of view) }]
    */
@@ -89,8 +90,13 @@ export class Labels {
           if (it.maxDist && dist > it.maxDist && !active) show = false;
           if (show) {
             const box = [sx - it.w / 2 - 3, sy - it.h / 2 - 2, sx + it.w / 2 + 3, sy + it.h / 2 + 2];
-            if (!active && placed.some((p) => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1])) show = false;
-            else placed.push(box);
+            const hits = () => placed.some((p) => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1]);
+            if (!active && !it.free && hits()) {
+              let up = 0;
+              while (up < (it.lift || 0) && hits()) { up += 8; box[1] -= 8; box[3] -= 8; }
+              if (hits()) show = false; else sy -= up;
+            }
+            if (show) placed.push(box);
           }
         }
       }

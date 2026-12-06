@@ -74,7 +74,7 @@ export function createUI(root, campus, actions) {
   // settings: which of the other buildings are drawn in 3D
   const settings = el('div', { class: 'settings', role: 'dialog', 'aria-label': 'Settings' });
   root.appendChild(settings);
-  const settingsBtn = el('button', { class: 'map-btn', type: 'button', title: 'Settings', 'aria-label': 'Settings', 'aria-expanded': 'false', html: ICON.settings, onclick: () => toggleSettings() });
+  const settingsBtn = el('button', { class: 'map-btn settings-btn', type: 'button', title: 'Settings', 'aria-label': 'Settings', 'aria-expanded': 'false', html: ICON.settings, onclick: () => toggleSettings() });
   function renderSettings() {
     const row = (b, fixed) => {
       const input = el('input', { type: 'checkbox', class: 'switch-input' });
@@ -101,8 +101,8 @@ export function createUI(root, campus, actions) {
     settingsBtn,
     el('button', { class: 'map-btn walk-btn', type: 'button', title: 'Walk through', 'aria-label': 'Walk through', html: ICON.walk, onclick: () => actions.startWalk() }),
     tilt,
-    el('button', { class: 'map-btn', type: 'button', title: 'Zoom in', 'aria-label': 'Zoom in', html: ICON.plus, onclick: () => actions.zoom(0.7) }),
-    el('button', { class: 'map-btn', type: 'button', title: 'Zoom out', 'aria-label': 'Zoom out', html: ICON.minus, onclick: () => actions.zoom(1.4) }),
+    el('button', { class: 'map-btn zoom-btn', type: 'button', title: 'Zoom in', 'aria-label': 'Zoom in', html: ICON.plus, onclick: () => actions.zoom(0.7) }),
+    el('button', { class: 'map-btn zoom-btn', type: 'button', title: 'Zoom out', 'aria-label': 'Zoom out', html: ICON.minus, onclick: () => actions.zoom(1.4) }),
   ]));
 
   root.appendChild(el('p', { class: 'credit', html: 'Floor plans from the TUS Athlone Campus map on Mappedin. Surroundings &copy; OpenStreetMap contributors. Ground levels contain Irish Public Sector Data (Geological Survey Ireland &amp; the Office of Public Works), CC BY 4.0.' }));

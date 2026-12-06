@@ -13,9 +13,14 @@ import { createUI } from './ui.js';
 import { createWalk } from './walk.js';
 import { createInside, hasInside } from './inside.js';
 import { loadTerrain } from './terrain.js';
+import { createOverlay } from './overlay.js';
+import { trackFrame, TRACK } from './decor.js';
 import './styles.css';
 
 const params = new URLSearchParams(location.search);
+// embed=1: the map sits inside another page, which has its own list of places, so the search and the building list go
+const EMBED = params.get('embed') === '1';
+if (EMBED) document.body.classList.add('is-embed');
 const num = (key, fallback) => (params.has(key) && !Number.isNaN(Number(params.get(key))) ? Number(params.get(key)) : fallback);
 
 const canvas = document.getElementById('scene');
@@ -26,7 +31,7 @@ const api = (window.__campus = { ready: false });
 
 // ------------------------------------------------------------------ renderer
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, EMBED ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 kit.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
@@ -93,7 +98,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   // keep the scene centred in the space the panel leaves free
-  const panel = params.get('ui') === '0' || walk?.active || walkingInside() ? null : uiRoot.querySelector('.panel')?.getBoundingClientRect();
+  const panel = params.get('ui') === '0' || EMBED || walk?.active || walkingInside() ? null : uiRoot.querySelector('.panel')?.getBoundingClientRect();
   let ox = 0, oy = 0;
   if (panel && w > 720) ox = -panel.right / 2;
   else if (panel && panel.top < h / 2) oy = -Math.min(panel.bottom, h * 0.5) / 2;
@@ -164,6 +169,8 @@ const flats = new Map(); // building id -> its flat footprint, drawn while the b
 const shells = new Map(); // building id -> { group, model, building }
 const plans = new Map(); // building id -> [{ group, spacesMesh, spaceAt, labels, floor, y }]
 let highlight = null, hoverMark = null, hoverSpace = null;
+// pins, tags, furniture and figures handed over by a page that embeds the map
+const overlay = createOverlay({ plans, changed: () => { sun.shadow.needsUpdate = true; if (ui) setLabels(); } });
 
 function plansFor(id) {
   if (!plans.has(id)) {
@@ -179,6 +186,7 @@ function plansFor(id) {
       return plan;
     });
     plans.set(id, list);
+    overlay.attach(id, list);
   }
   return plans.get(id);
 }
@@ -196,6 +204,9 @@ function clearMark(mark) {
 
 function apply({ fly = true } = {}) {
   const inside = state.building && (state.floor != null || state.explode);
+  // a pin is let go of once its floor is no longer the one shown
+  const pinned = overlay.active == null ? null : overlay.pin(overlay.active);
+  if (pinned && (state.building !== pinned.building || state.floor !== pinned.floor || state.explode)) { overlay.active = null; overlay.onSelect?.(null); }
   for (const [id, shell] of shells) {
     const on = shown.has(id);
     shell.group.visible = on && !(inside && id === state.building) && !(walkingInside() && id === insideNow.id);
@@ -249,6 +260,7 @@ function setLabels() {
   // that door is out of view. On the map each main entrance has one; the E key goes to one building at a time.
   for (const it of insides.values()) {
     if (!shown.has(it.id)) continue;
+    if (EMBED && !walk?.active) continue; // inside another page the map is small, and the open building's card has a Walk inside button
     for (const door of it.entrances) {
       if (!walk?.active && door.i > 0) continue;
       const at = { x: door.x - door.nx * 1.5, y: door.y + (walk?.active ? 2.9 : 6), z: door.z - door.nz * 1.5, weight: 1e9, keep: () => clearOfUi(!!walk?.active), onClick: () => startInside(undefined, it.id, door.i) };
@@ -267,6 +279,7 @@ function setLabels() {
       x: model.labelAt?.[0] ?? (x0 + x1) / 2,
       z: model.labelAt?.[1] ?? (z0 + z1) / 2,
       y: top + 4,
+      lift: EMBED ? 120 : 0, // up clear of any pins standing over the roof
       weight: building.featured ? 1e7 : 1e6,
       maxDist: walk?.active ? 200 : undefined, // on foot, name only the buildings nearby
       onClick: () => selectBuilding(building.id),
@@ -287,13 +300,30 @@ function setLabels() {
       }
     }
   }
+  if (!walk?.active) {
+    for (const pin of overlay.pins()) {
+      if (!shown.has(pin.building) || !shells.has(pin.building)) continue;
+      const open = inside && pin.building === state.building;
+      if (open && !state.explode && pin.floor !== state.floor) continue;
+      const y = open ? floorY(plansFor(pin.building)[pin.floor], pin.floor) + 3.4 : shells.get(pin.building).top + 1.5;
+      const [x, z] = open ? [pin.x, pin.z] : overlay.roof(pin);
+      items.push({ kind: 'pin', text: pin.text, x, y, z, weight: 3e7, free: true, pin, onClick: () => selectPin(pin.id) });
+    }
+    if (inside && !state.explode) {
+      for (const tag of overlay.tags()) {
+        if (tag.building !== state.building || tag.floor !== state.floor) continue;
+        items.push({ kind: 'tag', text: tag.text, x: tag.x, y: plansFor(tag.building)[tag.floor].baseY + (tag.h ?? 3), z: tag.z, weight: 2e7, maxDist: 320 });
+      }
+    }
+  }
   labels.set(items);
-  if (state.room) labels.setActive((it) => it.space && it.space.id === state.room.id);
+  labels.setActive((it) => (!!state.room && it.space?.id === state.room.id) || (overlay.active != null && it.pin?.id === overlay.active));
 }
 
 function frame() {
   if (!state.building) {
-    flyTo({ target: new THREE.Vector3(HOME.tx, HOME.ty, HOME.tz), az: HOME.az, el: HOME.el, dist: HOME.dist });
+    // inside another page the map may be tall and narrow: stand further back, so the three venues still fit across it
+    flyTo({ target: new THREE.Vector3(HOME.tx, HOME.ty, HOME.tz), az: HOME.az, el: HOME.el, dist: HOME.dist * (EMBED ? Math.max(1, 1.5 / camera.aspect) : 1) });
     return;
   }
   const { building, top, base } = shells.get(state.building);
@@ -363,8 +393,42 @@ function selectPlace(place) {
   }
 }
 
+/** A pin of the embedding page: open its floor and fly to it. null lets go of the pin and leaves the view alone. */
+function selectPin(id) {
+  const pin = id == null ? null : overlay.pin(id);
+  if (!pin || !shells.has(pin.building)) { overlay.active = null; setLabels(); overlay.onSelect?.(null); return; }
+  offFoot();
+  overlay.active = pin.id;
+  state.building = pin.building;
+  state.floor = pin.floor;
+  state.explode = false;
+  state.room = (pin.room && shells.get(pin.building).building.floors[pin.floor]?.spaces.find((sp) => sp.id === pin.room)) || null;
+  apply({ fly: false });
+  const narrow = Math.max(1, 1 / camera.aspect) ** 0.8;
+  flyTo({
+    target: new THREE.Vector3(pin.x, plansFor(pin.building)[pin.floor].baseY, pin.z),
+    dist: THREE.MathUtils.clamp((pin.span || 20) * 2.2 + 45, 55, 320) * narrow,
+    el: THREE.MathUtils.clamp(readView().el, THREE.MathUtils.degToRad(46), THREE.MathUtils.degToRad(62)),
+  });
+  overlay.onSelect?.(pin.id);
+}
+overlay.select = selectPin;
+/** Back to the whole campus from anywhere: off the walk, out of a building, nothing chosen. */
+function home() {
+  offFoot();
+  selectBuilding(null);
+}
+/** Leave the walk outside or inside without flying anywhere, and hand the camera back to the map. */
+function offFoot() {
+  if (!walkingInside() && !walk.active) return;
+  if (walkingInside()) stopInside({ fly: false });
+  if (walk.active) { walk.stop(); controls.enabled = true; camera.near = 2; }
+  backTo = null;
+  controls.target.copy(camera.position).addScaledVector(camera.getWorldDirection(new THREE.Vector3()), 40);
+}
+
 function writeUrl() {
-  if (params.get('ui') === '0' || walkingInside()) return;
+  if (params.get('ui') === '0' || EMBED || walkingInside()) return;
   const q = new URLSearchParams();
   if (state.building) q.set('b', state.building);
   if (state.explode) q.set('f', 'all');
@@ -715,7 +779,10 @@ function compact(group) {
   }
 }
 
-const HOME = { tx: -12, ty: 2, tz: -22, az: THREE.MathUtils.degToRad(-24), el: THREE.MathUtils.degToRad(38), dist: 480 };
+// the whole campus; inside another page, closer in on the three venues
+const HOME = EMBED
+  ? { tx: -14, ty: 2, tz: -18, az: THREE.MathUtils.degToRad(-24), el: THREE.MathUtils.degToRad(40), dist: 400 }
+  : { tx: -12, ty: 2, tz: -22, az: THREE.MathUtils.degToRad(-24), el: THREE.MathUtils.degToRad(38), dist: 480 };
 
 async function boot() {
   const [campusData, context, ground] = await Promise.all([
@@ -897,6 +964,17 @@ Object.assign(api, {
   startInside,
   stopInside,
   setShown,
+  home,
+  overlay,
+  /** Stop drawing while the map cannot be seen (scrolled out of view in the page that embeds it), and start again. */
+  setPaused: (on) => { if (api.ready) renderer.setAnimationLoop(on ? null : tick); },
+  /** Switch every label on the map on or off. */
+  setLabelsShown: (on) => { labels.enabled = !!on; labels.dirty = true; },
+  /** Where the track lies in the arena hall: its centre, the direction of its straights, and its sizes in metres. */
+  hall: () => {
+    const f = trackFrame(shells.get('arena').building);
+    return f && { at: f.w(0, 0), angle: f.angle, straight: TRACK.STRAIGHT, inner: TRACK.INNER, lanes: TRACK.LANES, lane: TRACK.LANE };
+  },
   view: () => {
     const v = readView();
     return { az: THREE.MathUtils.radToDeg(v.az), el: THREE.MathUtils.radToDeg(v.el), dist: v.dist, target: controls.target.toArray() };

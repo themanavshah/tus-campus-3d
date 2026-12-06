@@ -76,6 +76,7 @@ src/
   interiors.js         floor plans on the map
   inside.js            walking inside a building
   inside-fit.js        what stands in the rooms
+  overlay.js           pins and furniture from a page that embeds the map
   route.js, walk.js    the walk through the campus
 scripts/
   build-data.mjs       Mappedin map to campus.json
@@ -86,6 +87,14 @@ scripts/
   shot.mjs             screenshots of any view
 source/                the raw map, OpenStreetMap extract and LiDAR tiles
 public/data/           the data the page loads
+```
+
+## Inside another page
+
+Add `?embed=1` to show the map in a frame on another site. The search and the building list go, and the page around the map can lay its own things over it through `window.__campus.overlay`: numbered pins, short tags, and plain furniture and figures on a floor plan. `src/overlay.js` sets out what it takes.
+
+```bash
+pnpm build --base ./ --outDir <folder on the other site>
 ```
 
 ## Checks
