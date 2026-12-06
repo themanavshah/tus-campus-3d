@@ -21,7 +21,8 @@ const turned = (origin, angle) => ({ origin, un: [Math.cos(angle), Math.sin(angl
 //   doorways        ground floor doorways the map draws as a pair of narrow doors, or narrower than the building's
 //                   own model shows them: the doors on the wall line at `at` (u, v) become one opening, at least `w` wide
 //   stairs          'rooms': only enclosed stair rooms join the floors. Otherwise every stair on the map does.
-//   atriumStairs    an open stair in the middle of each long atrium
+//   atriumStairs    an open stair in the middle of each long atrium, bar those in `bare`: the atria (found by a
+//                   point u, v) that have none
 //   tall            spaces that rise to the roof, with `roof` (height above the base) and `outer` (their outside wall)
 const CONFIG = {
   engineering: {
@@ -33,7 +34,8 @@ const CONFIG = {
     entrance: 'W00',
     names: { W00: 'Entrance Hall', X103: 'Practice Hall X103', Y103: 'Practice Hall Y103', Y206: 'Practice Hall Y206' },
     stairs: 'rooms',
-    atriumStairs: true,
+    // the middle atrium has the open stair; the atria by the U and Y wings have none
+    atriumStairs: { bare: [[16.1, 11.6], [93, 11.5]] },
   },
   main: {
     // u runs east along the south wing, v runs south towards the Dublin Road
@@ -777,6 +779,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     for (const vd of F[j].voids) {
       if (vd.type !== 'atrium' || find(F[j - 1].voids, vd.c[0], vd.c[1])) continue;
       const { u0, u1, v0, v1 } = vd.uv;
+      if (cfg.atriumStairs.bare?.some(([u, v]) => u > u0 && u < u1 && v > v0 && v < v1)) continue;
       const alongV = v1 - v0 >= u1 - u0;
       const long = alongV ? v1 - v0 : u1 - u0, wide = alongV ? u1 - u0 : v1 - v0;
       const r1 = FLIGHT.going * FLIGHT.steps, run = r1 * 2 + FLIGHT.land;
