@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { ROUTE, STOPS } from './route.js';
 import { barriers as groundBarriers } from './campus-ground-data.js';
+import { createJump } from './jump.js';
 
 const EYE = 1.7;
 const WALK_SPEED = 6; // metres a second along the path
@@ -12,7 +13,7 @@ const FLY_SPEED = 16;
 const TURN = 1.7; // radians a second
 const CLEAR = 1.2; // metres the camera keeps from a building's walls and roof
 
-export function createWalk({ camera, scene, canvas, terrain, solids = [], stopShown = () => true, onChange, onCut }) {
+export function createWalk({ camera, scene, canvas, terrain, solids = [], stopShown = () => true, stepOff = () => null, onStepOff, onChange, onCut }) {
   const groundAt = (x, z) => (terrain ? terrain.heightAt(x, z) : 0);
   // railings, fences and gates, as short lines with the height of their tops
   const barriers = [];
@@ -62,6 +63,7 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
   const st = {
     active: false,
     free: false,
+    stroll: false, // free mode at walking pace on the ground, after stepping off the path towards a door
     entering: false,
     s: 0,
     heading: 0, // path direction as a camera yaw
@@ -73,6 +75,8 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
   };
   const keys = new Set();
   const held = new Set();
+  let lastHop = 0;
+  const jumper = createJump(); // Space on the path or walking off it; in free flight Space still rises
   const on = (...names) => names.some((n) => keys.has(n) || held.has(n));
   const yawOf = (t) => Math.atan2(-t.x, -t.z);
   const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -134,9 +138,9 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     return routePoint;
   }
   /** Move to a place on the route: glide when the way is clear, cut when a building is in the way. */
-  function arrive() {
+  function arrive(glide = false) {
     const target = routeEye(st.s);
-    if (camera.position.distanceTo(target) > 400 || blocked(camera.position, target)) {
+    if (!glide && (camera.position.distanceTo(target) > 400 || blocked(camera.position, target))) {
       camera.position.copy(target);
       st.entering = false;
       st.snap = true;
@@ -145,6 +149,7 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
   }
 
   function label() {
+    if (st.stroll) return 'Walking off the path';
     if (st.free) return 'Free mode';
     let here = null, next = null;
     for (const stop of stops) {
@@ -159,36 +164,45 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     if (force || l !== st.label) { st.label = l; onChange?.(); }
   }
 
-  function start(from) {
+  /** Start on the path, nearest the point `from`. With `glide` the camera eases there (coming out of a building). */
+  function start(from, glide = false) {
     st.active = true;
+    lastHop = 0; jumper.reset();
     st.free = false;
     if (from) st.s = nearest(from[0], from[1]);
     st.look = 0;
     st.pitch = 0;
     st.heading = yawOf(curve.getTangentAt(st.s / length));
-    arrive();
+    arrive(glide);
     line.visible = true;
     notify(true);
   }
   /** Start in free mode at a point, facing `yaw` (coming back out of a building). */
-  function startFree(x, y, z, yaw) {
+  function startFree(x, y, z, yaw, stroll = false, glide = false) {
     st.active = true;
+    lastHop = 0; jumper.reset();
     st.free = true;
+    st.stroll = stroll;
+    st.door = null;
     st.pos.set(x, y, z);
     st.yaw = yaw;
     st.pitch = 0;
-    st.snap = true;
+    st.snap = !glide;
+    st.entering = glide;
     line.visible = true;
     notify(true);
   }
   function stop() {
     st.active = false;
+    lastHop = 0; jumper.reset();
     keys.clear();
     held.clear();
     line.visible = false;
     notify(true);
   }
   function setFree(free) {
+    st.stroll = false;
+    st.door = null;
     if (free === st.free) return;
     st.free = free;
     if (free) {
@@ -209,6 +223,8 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     const target = stops[i];
     if (!target) return;
     st.free = false;
+    st.stroll = false;
+    st.door = null;
     st.s = target.s;
     st.heading = yawOf(curve.getTangentAt(st.s / length));
     st.look = 0;
@@ -228,9 +244,23 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
   function update(dt) {
     if (!st.active) return;
     dt = Math.min(dt, 0.1);
+    jumper.held = keys.has('Space');
+    const hop = !st.free || st.stroll ? jumper.update(dt) : (jumper.reset(), 0);
     const fast = on('ShiftLeft', 'ShiftRight') ? 2.6 : 1;
     const fwd = (on('ArrowUp', 'KeyW', 'fwd') ? 1 : 0) - (on('ArrowDown', 'KeyS', 'back') ? 1 : 0);
     let yaw;
+    // turned off the path towards a building's doors and walking on: step off the path and walk to them
+    const ahead = !st.free && fwd > 0 && Math.abs(st.look) > 0.5 && !st.entering ? stepOff(camera.position.x, camera.position.z, st.heading + st.look) : null;
+    if (ahead) {
+      st.free = true;
+      st.stroll = true;
+      st.door = ahead;
+      st.pos.copy(camera.position);
+      st.yaw = wrap(st.heading + st.look);
+      st.pitch = 0;
+      onStepOff?.();
+      notify(true);
+    }
     if (!st.free) {
       const turn = (on('ArrowLeft', 'KeyA', 'left') ? 1 : 0) - (on('ArrowRight', 'KeyD', 'right') ? 1 : 0);
       st.s = THREE.MathUtils.clamp(st.s + fwd * WALK_SPEED * fast * dt, 0, length);
@@ -245,19 +275,27 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
       goal.set(p.x, groundAt(p.x, p.z) + EYE, p.z);
       yaw = st.heading + st.look;
     } else {
-      const turn = (on('ArrowLeft', 'left') ? 1 : 0) - (on('ArrowRight', 'right') ? 1 : 0);
-      const strafe = (on('KeyD') ? 1 : 0) - (on('KeyA') ? 1 : 0);
-      const lift = (on('KeyE', 'Space', 'up') ? 1 : 0) - (on('KeyQ', 'down') ? 1 : 0);
+      // A and D turn while strolling, as they do on the path; when flying they step sideways
+      const turn = (on('ArrowLeft', 'left') || (st.stroll && on('KeyA')) ? 1 : 0) - (on('ArrowRight', 'right') || (st.stroll && on('KeyD')) ? 1 : 0);
+      const strafe = st.stroll ? 0 : (on('KeyD') ? 1 : 0) - (on('KeyA') ? 1 : 0);
+      const lift = (on('KeyE', 'up') || (!st.stroll && on('Space')) ? 1 : 0) - (on('KeyQ', 'down') ? 1 : 0);
+      if (lift) st.stroll = false; // rising or falling: back to flying
       st.yaw = wrap(st.yaw + turn * TURN * dt);
+      // strolling to a door: ease onto the line straight out from its middle, so the walker meets the opening square on
+      if (st.stroll && st.door && fwd > 0 && !turn) {
+        const d = st.door, out = -((st.pos.x - d.x) * d.nx + (st.pos.z - d.z) * d.nz);
+        const ax = d.x - d.nx * out * 0.5, az = d.z - d.nz * out * 0.5;
+        st.yaw = wrap(st.yaw + wrap(Math.atan2(-(ax - st.pos.x), -(az - st.pos.z)) - st.yaw) * (1 - Math.exp(-dt * 3)));
+      }
       const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
-      const step = FLY_SPEED * fast * dt;
+      const step = (st.stroll ? WALK_SPEED : FLY_SPEED) * fast * dt;
       // move one axis at a time, so the camera slides along a wall or a roof it meets
       const dx = (-Math.sin(st.yaw) * cp * fwd + Math.cos(st.yaw) * strafe) * step;
       const dz = (-Math.cos(st.yaw) * cp * fwd - Math.sin(st.yaw) * strafe) * step;
       const dy = (sp * fwd + lift) * step;
       if (!solidAt(st.pos.x + dx, st.pos.y, st.pos.z) && !fenced(st.pos.x, st.pos.y, st.pos.z, st.pos.x + dx, st.pos.z)) st.pos.x += dx;
       if (!solidAt(st.pos.x, st.pos.y, st.pos.z + dz) && !fenced(st.pos.x, st.pos.y, st.pos.z, st.pos.x, st.pos.z + dz)) st.pos.z += dz;
-      const y = THREE.MathUtils.clamp(st.pos.y + dy, groundAt(st.pos.x, st.pos.z) + 1.2, 600);
+      const y = st.stroll ? groundAt(st.pos.x, st.pos.z) + EYE : THREE.MathUtils.clamp(st.pos.y + dy, groundAt(st.pos.x, st.pos.z) + 1.2, 600);
       if (!solidAt(st.pos.x, y, st.pos.z)) st.pos.y = y;
       // already inside (free mode was switched on beside a wall): rise out through the roof
       const stuck = solidAt(st.pos.x, st.pos.y, st.pos.z);
@@ -267,7 +305,9 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     }
     const k = st.snap ? 1 : 1 - Math.exp(-dt * (st.entering ? 3.2 : 12));
     st.snap = false;
+    camera.position.y -= lastHop; // the hop goes on after the easing, so the jump is exactly its height
     camera.position.lerp(goal, k);
+    camera.position.y += hop; lastHop = hop;
     euler.set(st.pitch, yaw, 0);
     want.setFromEuler(euler);
     camera.quaternion.slerp(want, k);
@@ -280,6 +320,7 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
   window.addEventListener('keydown', (e) => {
     if (!st.active || e.target.matches?.('input, textarea')) return;
     if (MOVE.has(e.code)) { keys.add(e.code); e.preventDefault(); }
+    if (e.code === 'Space' && !e.repeat && (!st.free || st.stroll)) jumper.press();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => { keys.clear(); held.clear(); });
@@ -306,6 +347,7 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
   return {
     get active() { return st.active; },
     get free() { return st.free; },
+    get stroll() { return st.stroll; },
     get label() { return st.label; },
     get progress() { return st.s / length; },
     /** The stops on offer: those whose building is drawn. */
