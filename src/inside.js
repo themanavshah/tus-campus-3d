@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { roofY as arenaRoofY } from './buildings/arena.js';
 import { createFittings, createTrack } from './inside-fit.js';
+import { createJump } from './jump.js';
 
 /** A building frame turned by an angle: u runs along the building, v across it. */
 const turned = (origin, angle) => ({ origin, un: [Math.cos(angle), Math.sin(angle)], vn: [-Math.sin(angle), Math.cos(angle)] });
@@ -1428,6 +1429,8 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       plain.mesh(basic(), 'fittings'),
       signM.mesh(basic({ map: sheet }), 'plates'),
     );
+    // drawn after the door portals on the outside, so the inside shows through an entrance before going in
+    group.traverse((o) => { if (o.isMesh) o.renderOrder = 20; });
     const glass = glassM.mesh(basic({ transparent: true, opacity: 0.2, depthWrite: false }), 'glass');
     glass.renderOrder = 4;
     group.add(glass);
@@ -1437,8 +1440,10 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   }
 
   // ------------------------------------------------------------------ walking
-  const st = { active: false, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, floor: 0, place: '', snap: false };
+  const st = { active: false, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, floor: 0, place: '', snap: false, glide: 0 };
   const keys = new Set(), held = new Set();
+  let lastHop = 0;
+  const jumper = createJump({ cap: 1.1 }); // Space: a hop, held for a second one, kept under the ceiling
   const on = (...names) => names.some((n) => keys.has(n) || held.has(n));
   const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
   const relief = trackHall ? trackHall.relief : null; // extra height of the ground floor at a point (terraces, a banked track)
@@ -1550,10 +1555,30 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     if (force || floor !== st.floor || place !== st.place) { st.floor = floor; st.place = place; onChange?.(); }
   }
 
-  function enter({ floor, x, z, yaw, door = 0 } = {}) {
+  /** Draw the inside only where the outside doors (portals marked in the stencil) let it be seen, or everywhere. */
+  function throughDoors(on) {
+    group.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = o.material;
+      m.stencilWrite = on;
+      m.stencilRef = 1;
+      m.stencilFunc = THREE.EqualStencilFunc;
+      m.stencilFail = m.stencilZFail = m.stencilZPass = THREE.KeepStencilOp;
+    });
+  }
+  /** Show the inside from the outside (through the doors) while the walker comes up to the building. */
+  function preview(on) {
+    if (on && !group) build();
+    if (!group || st.active) return;
+    throughDoors(on);
+    group.visible = on;
+  }
+  function enter({ floor, x, z, yaw, door = 0, glide = false } = {}) {
     if (!group) build();
+    throughDoors(false);
     group.visible = true;
     st.active = true;
+    lastHop = 0; jumper.reset();
     st.pitch = 0;
     if (x != null && z != null && floor != null && standAt(x, z, F[floor].y) != null) {
       st.x = x; st.z = z; st.y = standAt(x, z, F[floor].y); st.yaw = yaw ?? 0;
@@ -1570,11 +1595,14 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       st.y = F[e.j].y;
       st.yaw = Math.atan2(-e.nx, -e.nz);
     }
-    st.snap = true;
+    // walking in from outside: glide through the doorway rather than cut to the inside
+    st.snap = !glide;
+    st.glide = glide ? 0.7 : 0;
     notify(true);
   }
   function exit() {
     st.active = false;
+    lastHop = 0; jumper.reset();
     keys.clear();
     held.clear();
     if (group) group.visible = false;
@@ -1596,6 +1624,8 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   function update(dt) {
     if (!st.active) return;
     dt = Math.min(dt, 0.1);
+    jumper.held = keys.has('Space');
+    const hop = jumper.update(dt);
     const fast = on('ShiftLeft', 'ShiftRight') ? 2 : 1;
     const fwd = (on('ArrowUp', 'KeyW', 'fwd') ? 1 : 0) - (on('ArrowDown', 'KeyS', 'back') ? 1 : 0);
     const strafe = (on('KeyD') ? 1 : 0) - (on('KeyA') ? 1 : 0);
@@ -1606,10 +1636,13 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       move((-Math.sin(st.yaw) * fwd + Math.cos(st.yaw) * strafe) * k, (-Math.cos(st.yaw) * fwd - Math.sin(st.yaw) * strafe) * k);
       if (!drag) st.pitch *= Math.exp(-dt * 0.6);
     }
-    const k = st.snap ? 1 : 1 - Math.exp(-dt * 14);
+    const k = st.snap ? 1 : 1 - Math.exp(-dt * (st.glide > 0 ? 5 : 14));
     st.snap = false;
+    st.glide -= dt;
     goal.set(st.x, st.y + EYE, st.z);
+    camera.position.y -= lastHop; // the hop goes on after the easing, so the jump is exactly its height
     camera.position.lerp(goal, k);
+    camera.position.y += hop; lastHop = hop;
     euler.set(st.pitch, st.yaw, 0);
     want.setFromEuler(euler);
     camera.quaternion.slerp(want, k);
@@ -1701,10 +1734,11 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   }
 
   // ---- input
-  const MOVE = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight']);
+  const MOVE = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space']);
   window.addEventListener('keydown', (e) => {
     if (!st.active || e.target.matches?.('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (MOVE.has(e.code)) { keys.add(e.code); e.preventDefault(); }
+    if (e.code === 'Space' && !e.repeat) jumper.press();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => { keys.clear(); held.clear(); });
@@ -1744,6 +1778,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     entrances: exits.map((e, i) => ({ i, x: e.mx, z: e.mz, y: F[e.j].y, nx: e.nx, nz: e.nz, w: e.d.w })),
     enter,
     exit,
+    preview,
     update,
     goFloor,
     faceNorth() { st.yaw = 0; },

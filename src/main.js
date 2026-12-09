@@ -30,7 +30,8 @@ const uiRoot = document.getElementById('ui');
 const api = (window.__campus = { ready: false });
 
 // ------------------------------------------------------------------ renderer
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
+// stencil: the outside doors are portals that show the inside of the building through them
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true, stencil: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, EMBED ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -628,14 +629,14 @@ function startInside(spot, id, doorIndex) {
   const target = id ? { it: insides.get(id), door: insides.get(id)?.entrances[doorIndex || 0] } : enterTarget();
   const it = target?.it;
   if (!it || walkingInside()) return;
-  backTo = walk.active ? { free: walk.free } : null;
+  backTo = walk.active ? { free: walk.free, stroll: walk.stroll } : null;
   if (walk.active) { walk.stop(); setLabels(); }
   insideNow = it;
   state.building = null; state.floor = null; state.explode = false; state.room = null;
   flight = null;
   controls.enabled = false;
   camera.near = 0.08;
-  it.enter({ ...spot, door: target.door?.i || 0 });
+  it.enter({ ...spot, door: target.door?.i || 0, glide: !!backTo });
   apply({ fly: false });
 }
 function stopInside({ fly = true, door = null } = {}) {
@@ -646,8 +647,8 @@ function stopInside({ fly = true, door = null } = {}) {
     // back on the walk, just outside the doors
     const x = door.x - door.nx * 3.2, z = door.z - door.nz * 3.2;
     camera.near = 0.3;
-    if (backTo.free) walk.startFree(x, terrain.heightAt(x, z) + 1.7, z, Math.atan2(door.nx, door.nz));
-    else walk.start([x, z]);
+    if (backTo.free) walk.startFree(x, terrain.heightAt(x, z) + 1.7, z, Math.atan2(door.nx, door.nz), backTo.stroll, true);
+    else walk.start([x, z], true);
     walkedIn = false;
     apply({ fly: false });
     resize();
@@ -661,21 +662,58 @@ function stopInside({ fly = true, door = null } = {}) {
     selectBuilding(insideNow.id);
   } else apply({ fly: false });
 }
-/** A pair of doors standing open on the outside of a building: the lit hall seen through the opening, the leaves folded back. */
+/** The sliding doors on the outside of each walkable building, opened as the walker comes up to them. */
+const slidingDoors = [];
+const SLIDE_TIME = 0.5; // seconds for the doors to open fully
+/** How far open the sliding doors of an entrance are, from 0 (shut) to 1 (open). */
+const doorOpen = (door) => slidingDoors.find((d) => d.door === door)?.open ?? 1;
+/** Open the doors for a walker in front of them, and shut them once the walker has gone. */
+function slideDoors(dt) {
+  for (const d of slidingDoors) {
+    const { door } = d;
+    let want = 0;
+    if (walk?.active || (walkingInside() && insideNow.entrances.includes(door))) {
+      const dx = camera.position.x - door.x, dz = camera.position.z - door.z;
+      const off = Math.abs(dx * door.nz - dz * door.nx), out = -(dx * door.nx + dz * door.nz);
+      if (Math.abs(camera.position.y - door.y) < 4.5 && off < door.w / 2 + 1.5 && out > -6 && out < 6) want = 1;
+    }
+    if (d.open === want) continue;
+    d.open = want > d.open ? Math.min(1, d.open + dt / SLIDE_TIME) : Math.max(0, d.open - dt / SLIDE_TIME);
+    const k = d.open * d.open * (3 - 2 * d.open); // ease in and out
+    for (const { leaf, s } of d.leaves) leaf.position.set(d.tx * s * d.travel * k, 0, d.tz * s * d.travel * k);
+  }
+}
+/** On the walk, build and show the inside of a building once the walker is close in front of one of its doors. */
+const PREVIEW_REACH = 28; // metres out from a door
+function previewInsides() {
+  for (const it of insides.values()) {
+    let near = false;
+    if (walk?.active && shown.has(it.id)) {
+      for (const door of it.entrances) {
+        const dx = camera.position.x - door.x, dz = camera.position.z - door.z;
+        const out = -(dx * door.nx + dz * door.nz), off = Math.abs(dx * door.nz - dz * door.nx);
+        if (out > -0.5 && out < PREVIEW_REACH && off < PREVIEW_REACH && Math.abs(camera.position.y - door.y) < 8) { near = true; break; }
+      }
+    }
+    if (near !== !!it.previewing) { it.previewing = near; it.preview(near); }
+  }
+}
+/** A pair of glass sliding doors on the outside of a building. The opening is a portal: the inside shows through it once built. */
 function openDoors(door, base) {
   const g = new THREE.Group();
   g.name = 'open-doors';
   const y = door.y - base, H = 2.4, half = door.w / 2 - 0.05;
   const tx = door.nz, tz = -door.nx; // along the wall
   const P = (t, o, h) => [door.x + tx * t - door.nx * o, y + h, door.z + tz * t - door.nz * o]; // o: metres out from the wall
-  const quad = (a, b, c, d, material) => {
+  const quad = (a, b, c, d, material, to = g) => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2));
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, material);
     m.userData.noShadow = true;
-    g.add(m);
+    m.userData.keep = true;
+    to.add(m);
   };
   // the hall beyond: a bright ceiling, pale walls, the floor running in
   const c = document.createElement('canvas');
@@ -691,30 +729,70 @@ function openDoors(door, base) {
   k.fillRect(0, 0, 64, 128);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const hall = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+  // two passes over the opening: mark it in the stencil (where the wall is not in front of it), then clear the depth
+  // there to the far plane, painting the lit hall, so the inside of the building draws through it afterwards
+  const mask = new THREE.MeshBasicMaterial({
+    side: THREE.DoubleSide, colorWrite: false, depthWrite: false,
+    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+  });
+  const hall = new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = texture2D(map, vUv); gl_FragDepth = 1.0; }',
+    side: THREE.DoubleSide, depthFunc: THREE.AlwaysDepth, depthWrite: true,
+    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp,
+  });
+  hall.toneMapped = false;
   const frame = new THREE.MeshLambertMaterial({ color: '#20262e', side: THREE.DoubleSide });
   const glass = new THREE.MeshLambertMaterial({ color: '#9cc3dd', transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+  quad(P(-half, 0.12, 0.02), P(half, 0.12, 0.02), P(half, 0.12, H), P(-half, 0.12, H), mask);
+  g.children.at(-1).renderOrder = 10;
   quad(P(-half, 0.12, 0.02), P(half, 0.12, 0.02), P(half, 0.12, H), P(-half, 0.12, H), hall);
+  g.children.at(-1).renderOrder = 11;
   // the frame round the opening
   quad(P(-half - 0.09, 0.13, 0), P(-half, 0.13, 0), P(-half, 0.13, H + 0.09), P(-half - 0.09, 0.13, H + 0.09), frame);
   quad(P(half, 0.13, 0), P(half + 0.09, 0.13, 0), P(half + 0.09, 0.13, H + 0.09), P(half, 0.13, H + 0.09), frame);
   quad(P(-half, 0.13, H), P(half, 0.13, H), P(half, 0.13, H + 0.09), P(-half, 0.13, H + 0.09), frame);
-  // two leaves folded right back, standing out from the wall
-  const leaf = Math.min(1.15, half);
+  // two glass leaves that meet in the middle and slide apart along the wall
+  const leaves = [];
   for (const s of [-1, 1]) {
-    const t = s * (half + 0.04);
-    quad(P(t, 0.14, 0.06), P(t, 0.14 + leaf, 0.06), P(t, 0.14 + leaf, H - 0.04), P(t, 0.14, H - 0.04), glass);
-    for (const [o0, o1, h0, h1] of [[0.14, 0.2, 0, H], [0.08 + leaf, 0.14 + leaf, 0, H], [0.14, 0.14 + leaf, 0, 0.1], [0.14, 0.14 + leaf, H - 0.08, H], [0.14, 0.14 + leaf, 1.0, 1.06]]) {
-      quad(P(t + s * 0.004, o0, h0), P(t + s * 0.004, o1, h0), P(t + s * 0.004, o1, h1), P(t + s * 0.004, o0, h1), frame);
-      quad(P(t - s * 0.004, o0, h0), P(t - s * 0.004, o1, h0), P(t - s * 0.004, o1, h1), P(t - s * 0.004, o0, h1), frame);
-    }
+    const leaf = new THREE.Group();
+    leaf.name = 'sliding-door';
+    const o = 0.17, inner = s * 0.01, outer = s * (half + 0.02);
+    quad(P(inner, o, 0.02), P(outer, o, 0.02), P(outer, o, H - 0.02), P(inner, o, H - 0.02), glass, leaf);
+    // the frame: both stiles, the top and bottom rails, and a push bar
+    const bar = (t0, t1, h0, h1) => quad(P(t0, o + 0.005, h0), P(t1, o + 0.005, h0), P(t1, o + 0.005, h1), P(t0, o + 0.005, h1), frame, leaf);
+    bar(inner, inner + s * 0.07, 0, H);
+    bar(outer - s * 0.07, outer, 0, H);
+    bar(inner, outer, 0, 0.12);
+    bar(inner, outer, H - 0.07, H);
+    bar(inner + s * 0.07, outer - s * 0.07, 0.98, 1.04);
+    g.add(leaf);
+    leaves.push({ leaf, s });
   }
+  slidingDoors.push({ door, leaves, open: 0, tx, tz, travel: half - 0.05 });
   // a mat on the ground in front
   quad(P(-half, 0.2, 0.03), P(half, 0.2, 0.03), P(half, 1.7, 0.03), P(-half, 1.7, 0.03), new THREE.MeshLambertMaterial({ color: '#4a4f57', side: THREE.DoubleSide }));
   return g;
 }
 
-// In free mode, walking up to the open main doors goes straight in.
+/** On the walk: the doors of a building close by that the walker at (x, z), facing `yaw`, is looking at, if any. */
+function doorAhead(x, z, yaw) {
+  for (const it of insides.values()) {
+    if (!shown.has(it.id)) continue;
+    for (const door of it.entrances) {
+      const dx = door.x - x, dz = door.z - z, d = Math.hypot(dx, dz);
+      if (d > 30 || dx * door.nx + dz * door.nz < 0) continue; // too far, or the walker is not outside these doors
+      let a = Math.atan2(-dx, -dz) - yaw;
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      if (Math.abs(a) < Math.max(0.35, Math.atan2(door.w / 2 + 1, d))) return door;
+    }
+  }
+  return null;
+}
+
+// In free mode, walking up to the main doors goes straight in once they have slid open.
 let walkedIn = false; // not again until the walker has stepped away from the doors
 function walkIn() {
   if (!walk.active || !walk.free) return;
@@ -726,7 +804,7 @@ function walkIn() {
       const off = Math.abs(dx * door.nz - dz * door.nx), out = -(dx * door.nx + dz * door.nz);
       if (camera.position.y - door.y > 4.5 || off > door.w / 2 + 0.6 || out < -1 || out > 4.5) continue;
       near = true;
-      if (out < 2.2 && walkedIn) { startInside(undefined, it.id, door.i); return; }
+      if (out < 2.2 && walkedIn && doorOpen(door) > 0.9) { startInside(undefined, it.id, door.i); return; }
     }
   }
   if (!near) walkedIn = true;
@@ -862,6 +940,8 @@ async function boot() {
     terrain,
     solids: [...shells.values()].map((s) => s.solid),
     stopShown: (stop) => !stop.building || shown.has(stop.building),
+    stepOff: doorAhead,
+    onStepOff: () => { walkedIn = true; },
     onChange: () => ui?.renderWalk(walk),
     onCut: () => { canvas.classList.remove('is-cut'); void canvas.offsetWidth; canvas.classList.add('is-cut'); },
   });
@@ -995,6 +1075,8 @@ function tick(now) {
     const floor = terrain.heightAt(camera.position.x, camera.position.z) + 2;
     if (camera.position.y < floor) camera.position.y = floor;
   }
+  slideDoors(dt);
+  previewInsides();
   // wider lens on foot, map lens from above
   const fov = walkingInside() ? FOV_INSIDE : walk.active ? FOV_WALK : FOV_MAP;
   if (Math.abs(camera.fov - fov) > 0.05) {

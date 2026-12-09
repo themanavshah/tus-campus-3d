@@ -41,9 +41,10 @@ Then open http://localhost:5187.
 | Where | Keys |
 | --- | --- |
 | Map | Drag to move, scroll to zoom, right drag to turn. The buttons on the right switch floors, 2D and 3D, and the walk. |
-| Walk through | Up and down arrows follow the path. `F` switches Free mode on and off. `Esc` ends the walk. |
+| Walk through | Up and down arrows follow the path. Turn towards a building's doors with `A` or `D` and hold `W` to step off the path and walk to them. `F` switches Free mode on and off. `Esc` ends the walk. |
 | Free mode | `W` `A` `S` `D` or the arrows to move, drag to look, `E` and `Q` to rise and fall, `Shift` to go faster. |
-| Going inside | Press `E` near an open door, or walk at the door in Free mode. |
+| Going inside | Press `E` near the doors, or walk at them: the sliding doors open and you glide through. Within about 28 m of the doors, the foyer shows through the glass. |
+| Jumping | `Space` on the walk, off the path or inside: a tap is a 1 m hop, and holding it through the top adds a second hop, 2 m in all. Inside, it stops under the ceiling. In free flight `Space` still rises. |
 | Inside | `W` `A` `S` `D` or the arrows to move, drag to look, `G` `1` `2` to take the lift. `E` at a door or `Esc` to leave. |
 
 On a phone or tablet the same controls appear as buttons on the screen.
