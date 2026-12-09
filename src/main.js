@@ -714,6 +714,82 @@ function openDoors(door, base) {
   return g;
 }
 
+/** For a review tool on the page around the map: what is under a point on screen, where the viewer is, and where a point shows. */
+function reviewApi() {
+  const v = new THREE.Vector3();
+  const seen = (o) => { while (o) { if (!o.visible) return false; o = o.parent; } return true; };
+  const buildingAt = (x, z) => {
+    for (const [id, shell] of shells) {
+      const [x0, z0, x1, z1] = shell.solid.bounds;
+      if (x < x0 - 1 || x > x1 + 1 || z < z0 - 1 || z > z1 + 1) continue;
+      for (const ring of shell.solid.rings) {
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [xi, zi] = ring[i], [xj, zj] = ring[j];
+          if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+        }
+        if (inside) return id;
+      }
+    }
+    return null;
+  };
+  const nameOf = (id) => campus.buildings.find((b) => b.id === id)?.name || null;
+  return {
+    probe(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      // every drawn mesh, including the insides, which switch off picking for the map's own clicks
+      const hits = [];
+      scene.traverseVisible((o) => {
+        if (!o.isMesh || !seen(o)) return;
+        (o.isInstancedMesh ? THREE.InstancedMesh : THREE.Mesh).prototype.raycast.call(o, raycaster, hits);
+      });
+      hits.sort((a, b) => a.distance - b.distance);
+      const hit = hits.find((h) => !h.object.material?.transparent || h.object.material.opacity > 0.3) || hits[0];
+      if (!hit) return null;
+      const p = hit.point, id = walkingInside() ? insideNow.id : buildingAt(p.x, p.z);
+      let what = hit.object.name, o = hit.object.parent;
+      while (!what && o) { what = o.name; o = o.parent; }
+      return { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), building: nameOf(id), part: what || null };
+    },
+    where() {
+      const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+      const at = { x: +camera.position.x.toFixed(2), y: +camera.position.y.toFixed(2), z: +camera.position.z.toFixed(2), yaw: Math.round(THREE.MathUtils.radToDeg(e.y)), pitch: Math.round(THREE.MathUtils.radToDeg(e.x)) };
+      if (walkingInside()) return { mode: 'inside', building: nameOf(insideNow.id), floor: insideNow.floorName, place: insideNow.place, camera: at };
+      if (walk.active) return { mode: walk.free ? 'walk, off the path' : 'walk', place: walk.label, camera: at };
+      const fl = state.building != null && state.floor != null ? campus.buildings.find((b) => b.id === state.building)?.floors?.[state.floor]?.name : null;
+      return { mode: 'map', building: nameOf(state.building), floor: fl || null, camera: at };
+    },
+    project(x, y, z) {
+      v.set(x, y, z).project(camera);
+      const rect = canvas.getBoundingClientRect();
+      return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height, front: v.z < 1 && v.z > -1 };
+    },
+    /** The ground spot at a GPS fix, in map metres (same projection as scripts/build-data.mjs), or null off the map. */
+    fromGps(lat, lon) {
+      const o = campus.origin, x = (lon - o.lon) * 111320 * Math.cos((o.lat * Math.PI) / 180), z = -(lat - o.lat) * 110574;
+      if (x < -560 || x > 760 || z < -420 || z > 560) return null;
+      return { x: +x.toFixed(2), y: +terrain.heightAt(x, z).toFixed(2), z: +z.toFixed(2), building: nameOf(buildingAt(x, z)), part: 'GPS' };
+    },
+    /** Fly the map view over a spot. Only from the map view, not on the walk or inside. */
+    show(x, y, z) {
+      if (walk.active || walkingInside()) return false;
+      flyTo({ target: new THREE.Vector3(x, y, z), dist: 160 });
+      return true;
+    },
+    /** A copy of the view as it is now, at most maxW pixels wide, with how to place screen points on it. */
+    snapshot(maxW = 1024) {
+      renderer.render(scene, camera); // read straight after drawing, so the picture is not blank
+      const rect = canvas.getBoundingClientRect(), s = Math.min(1, maxW / canvas.width), c = document.createElement('canvas');
+      c.width = Math.round(canvas.width * s);
+      c.height = Math.round(canvas.height * s);
+      c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+      return { image: c, left: rect.left, top: rect.top, scale: c.width / rect.width };
+    },
+  };
+}
+
 // In free mode, walking up to the open main doors goes straight in.
 let walkedIn = false; // not again until the walker has stepped away from the doors
 function walkIn() {
@@ -867,6 +943,7 @@ async function boot() {
   });
   api.walk = walk;
   api.camera = camera;
+  api.review = reviewApi();
   for (const [id, { building, model, base, group }] of shells) {
     if (!hasInside(id)) continue;
     const it = createInside({

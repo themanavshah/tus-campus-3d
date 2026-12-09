@@ -97,6 +97,25 @@ Add `?embed=1` to show the map in a frame on another site. The search and the bu
 pnpm build --base ./ --outDir <folder on the other site>
 ```
 
+## Reviewing the map
+
+Add `?review` to the address to switch on a review tool, for noting what is wrong on the map from a phone or laptop.
+
+- **Review map:** tap a spot, pick what is wrong (a wall that should be open, glass, something missing, a wrong shape, a door) and write a note. Numbered pins stay on their spots.
+- **Photo here:** tap a spot and take a photo of the real view. The note goes where you were looking, with the photo.
+- **Notes:** edit notes and add photos later, then Copy notes, Download .txt, or save a Word report with every note, its map picture and photos.
+
+Each note keeps where it was made: the building, floor, inside or outside, the exact point and the view. Notes and photos stay on the device until they are sent. The tool is `public/review.js`, and it uses `window.__campus.review` from `src/main.js`, which any page around the map can use too:
+
+| Helper | What it gives |
+| --- | --- |
+| `probe(x, y)` | What is under a point on screen, including inside buildings. |
+| `where()` | Map, walk or inside, with the building, floor, place and view. |
+| `project(x, y, z)` | Where a point on the map shows on screen. |
+| `fromGps(lat, lon)` | The ground spot at a GPS fix, in map metres, or null off the map. |
+| `show(x, y, z)` | Flies the map view over a spot (map view only). |
+| `snapshot(maxW)` | A picture of the view as it is now. |
+
 ## Checks
 
 With the dev server running:
