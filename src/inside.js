@@ -554,6 +554,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     } else {
       // inside every floor's own space: its shape, not just its bounding box (stair halls are often L-shaped)
       const inAll = (x, z) => js.every((j) => { const S = core.sp[j]; return stairRoom(S) ? contains(S, x, z) : walkAt(j, x, z) === S; });
+      const open = js.map((j) => (!onlyRooms && stairRoom(core.sp[j]) ? openEdge(j, core.sp[j]) : [])); // the same wherever in the room the stair is tried
       for (const axis of [0, 1]) for (const dir of [1, -1]) {
         const a0 = axis ? v0 : u0, a1 = axis ? v1 : u1, c0 = axis ? u0 : v0, c1 = axis ? u1 : v1;
         const wid = c1 - c0;
@@ -614,7 +615,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
                 count++;
                 if (t > -0.6) reach = Math.max(reach, t + d.w / 2);
               }
-              if (!onlyRooms) for (const [x, z] of openEdge(j, S)) { const t = tOf(x, z); if (t < len / 2) { ways[i].push([x, z]); count += 0.25; if (t > -0.6 && t < 2.4) reach = Math.max(reach, t + 0.3); } }
+              for (const [x, z] of open[i]) { const t = tOf(x, z); if (t < len / 2) { ways[i].push([x, z]); count += 0.25; if (t > -0.6 && t < 2.4) reach = Math.max(reach, t + 0.3); } }
             });
             // ways in at the far end as well: the stair stops short of them and keeps to one side, or it would wall them off
             // (a way in further along the room than the stair reaches only needs the stair to keep to one side)
