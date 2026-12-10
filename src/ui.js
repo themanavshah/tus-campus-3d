@@ -109,7 +109,6 @@ export function createUI(root, campus, actions) {
 
   // ---- search
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const index = campus.places.map((p) => ({ ...p, key: norm(p.n) }));
   let matches = [];
   let cursor = -1;
   function runSearch() {
@@ -118,9 +117,10 @@ export function createUI(root, campus, actions) {
     cursor = -1;
     if (!q) { matches = []; panel.classList.remove('is-searching'); return; }
     const starts = [], contains = [];
-    for (const p of index) {
-      if (p.key.startsWith(q) || p.key.split(' ').some((w) => w.startsWith(q))) starts.push(p);
-      else if (p.key.includes(q)) contains.push(p);
+    for (const p of campus.places) {
+      const key = norm(p.n);
+      if (key.startsWith(q) || key.split(' ').some((w) => w.startsWith(q))) starts.push(p);
+      else if (key.includes(q)) contains.push(p);
     }
     for (const b of campus.buildings) if (norm(b.name).includes(q)) starts.unshift({ n: b.name, b: b.id, f: null, building: true });
     matches = [...starts, ...contains].slice(0, 40);

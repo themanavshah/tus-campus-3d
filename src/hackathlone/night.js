@@ -100,20 +100,28 @@ void main() {
     m.visible = false;
     return m;
   };
-  const glows = points([...outside.bulbs.map((at) => ({ at, size: 0.8, hex: '#ffc978' })), ...outside.lamps.filter((l) => l.size).map((l) => ({ at: [l.x, l.y, l.z], size: l.size, hex: l.hex }))], lightMaterial());
-  glows.name = 'glows';
-  glows.renderOrder = 8;
-  // the bulbs themselves, by day
-  const bulbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.085, 0), new THREE.MeshBasicMaterial({ color: '#fff4d6' }), outside.bulbs.length);
-  outside.bulbs.forEach((p, i) => bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...p)));
-  bulbs.name = 'bulbs';
-  bulbs.raycast = () => {};
+  const glow = lightMaterial();
+  const glowsOf = ({ bulbs, lamps }) => {
+    const m = points([...bulbs.map((at) => ({ at, size: 0.8, hex: '#ffc978' })), ...lamps.filter((l) => l.size).map((l) => ({ at: [l.x, l.y, l.z], size: l.size, hex: l.hex }))], glow);
+    m.name = 'glows';
+    m.renderOrder = 8;
+    return m;
+  };
+  /** The bulbs themselves, by day. */
+  const bulbsOf = ({ bulbs }) => {
+    const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.085, 0), new THREE.MeshBasicMaterial({ color: '#fff4d6' }), bulbs.length);
+    bulbs.forEach((p, i) => m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...p)));
+    m.name = 'bulbs';
+    m.raycast = () => {};
+    return m;
+  };
 
   // ------------------------------------------------------------------ light on the ground and up the walls
-  const spread = (() => {
+  const spill = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const spreadOf = ({ lamps, washes }) => {
     const pos = [], col = [];
     const put = (p, c, k) => { pos.push(...p); col.push(c.r * k, c.g * k, c.b * k); };
-    for (const l of outside.lamps) {
+    for (const l of lamps) {
       const c = colour(l.hex), R = l.pool, rings = [[0, 0.42], [0.35, 0.2], [0.68, 0.06], [1, 0]], N = 18;
       const at = (r, i) => { const a = (i / N) * 6.2832, x = l.x + Math.sin(a) * R * r, z = l.z + Math.cos(a) * R * r; return [x, terrain.heightAt(x, z) + 0.22, z]; };
       for (let k = 0; k < 3; k++) for (let i = 0; i < N; i++) {
@@ -123,7 +131,7 @@ void main() {
         if (k) { put(A, c, g0); put(D, c, g1); put(E, c, g0); }
       }
     }
-    outside.washes.forEach(([x, y, z, nx, nz, w, h], q) => {
+    washes.forEach(([x, y, z, nx, nz, w, h], q) => {
       const c = colour(q % 4 === 2 ? '#ff7a2e' : '#2f62ff'), tx = nz, tz = -nx, U = 6, V = 5;
       const at = (i, j) => { const s = i / U - 0.5, t = j / V; const wide = w * (0.55 + 0.45 * t); return [[x + tx * s * wide, y + t * h, z + tz * s * wide], 0.62 * (1 - t) ** 1.4 * Math.cos(s * Math.PI) ** 1.5]; };
       for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) { const a = at(i, j), b = at(i + 1, j), d = at(i + 1, j + 1), e = at(i, j + 1); for (const v of [a, b, d, a, d, e]) put(v[0], c, Math.max(0, v[1]) || 0); }
@@ -131,13 +139,20 @@ void main() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    const m = new THREE.Mesh(g, spill);
     m.name = 'washes';
     m.raycast = () => {};
     m.visible = false;
     m.renderOrder = 7;
     return m;
-  })();
+  };
+  // each part of the set-up carries its own lights, and is shown or not with them
+  const lit = Object.values(outside.parts).flatMap((part) => {
+    const glows = glowsOf(part), spread = spreadOf(part);
+    part.group.add(glows, spread);
+    if (part.bulbs.length) part.group.add(bulbsOf(part));
+    return [glows, spread];
+  });
 
   // ------------------------------------------------------------------ the drones
   const show = { mesh: null, from: null, to: null, t: 0, done: false, gain: { value: 0 }, scale: { value: 1 } };
@@ -191,7 +206,7 @@ void main() {
     show.done = show.t > LENGTH;
   }
 
-  scene.add(stars, glows, bulbs, spread);
+  scene.add(stars);
 
   // ------------------------------------------------------------------ the change itself
   let want = false, night = 0;
@@ -205,8 +220,9 @@ void main() {
     sun.color.copy(day.sun).lerp(dark.sun, k);
     sun.intensity = day.sunI + (dark.sunI - day.sunI) * k;
     stars.material.opacity = k * 0.9;
-    stars.visible = glows.visible = spread.visible = k > 0.01;
-    spread.material.color.setScalar(k);
+    stars.visible = k > 0.01;
+    for (const m of lit) m.visible = k > 0.01;
+    spill.color.setScalar(k);
     for (const m of litArt) m.emissiveIntensity = 0.62 * k;
     for (const m of outside.signs) m.emissiveIntensity = 0.75 * k;
     windowGlass.color.setRGB(1 - 0.86 * k, 1 - 0.83 * k, 1 - 0.7 * k);

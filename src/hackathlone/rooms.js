@@ -2,6 +2,9 @@
 // `open` adds to the rooms that can already be walked into (src/inside.js).
 // `zones`: places with no room of their own on the map: the part of floor `j` from u0 to u1 and v0 to v1
 // in the building's axes, and the middle of it on the map.
+// `year`: a building or a zone used in that year only.
+
+import { thisYear } from './year.js';
 
 // from the 2026 venue map
 const WORK = ['U103', 'V103', 'V105', 'Z104', 'Z105', 'Y207'];
@@ -35,16 +38,30 @@ export const ROOMS = {
   main: {
     floors: FLOORS,
     open: { C1164: 'hall' },
-    zones: [{ j: 0, uv: [-16.2, -5.1, -15.2, -4.2], at: [-15.8, 73.9], n: 'Registration Check-in' }],
+    zones: [{ year: 2026, j: 0, uv: [-16.2, -5.1, -15.2, -4.2], at: [-15.8, 73.9], n: 'Registration Check-in' }],
     names: { C1164: 'Earl of Ross' },
   },
   arena: {
+    year: 2027,
     floors: FLOORS,
     bareTrack: true,
     names: { 'Indoor Athletics Track': 'HackAthlone Arena' },
     tags: [{ j: 0, uv: [75, 30], n: 'Entrance Foyer', fit: 'arenaDesk' }, { j: 1, uv: [61.65, 24.35], n: 'Warm Up Track', open: true }],
+    zones: [
+      { j: 0, uv: [77, 92, 26.9, 34.9], at: [116, -7.9], n: 'Registration' },
+      { j: 0, uv: [-1, 10.2, -1.3, 9.9], at: [34.8, -28.6], n: 'Control Desks' },
+      { j: 0, uv: [-4, 13.2, -16, -2], at: [34, -44.7], n: 'Stage' },
+    ],
   },
 };
+
+/** How a building is used in the year on show, or null when it is not. */
+export function roomsOf(id) {
+  const rooms = ROOMS[id];
+  return rooms && thisYear(rooms) ? { ...rooms, zones: rooms.zones?.filter(thisYear) } : null;
+}
+/** The buildings whose inside is not the same from year to year. */
+export const CHANGING = Object.keys(ROOMS).filter((id) => ROOMS[id].year || ROOMS[id].zones?.some((z) => z.year));
 
 /** Rooms with their own printed sign at the door, and the picture of it. */
 export const signFor = (room) => ([...WORK, ...COMPUTERS, ...BENCHES, ...SLEEP, 'U104', 'W106', 'W108', 'X103', 'Y103', 'Y206', 'X203', 'W205', 'X207'].includes(room) ? `sign-${room}` : null);

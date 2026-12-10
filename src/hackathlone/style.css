@@ -34,11 +34,18 @@
 .label-hack::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--neon); }
 .label-hack:hover { background: var(--ink); }
 
+/* the years */
+.hack-year { position: fixed; top: 24px; right: 142px; height: 42px; padding: 4px; display: flex; gap: 2px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow); }
+.hack-yr { padding: 0 14px; border: 0; border-radius: 999px; background: none; font-size: 14px; font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.hack-yr:hover { color: var(--blue); }
+.hack-yr.is-on { background: var(--blue); color: #fff; }
+.is-embed .hack-year { display: none; }
+
 /* day and night */
 .hack-night { position: fixed; top: 24px; right: 88px; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--ink); }
 .hack-night:hover { color: var(--blue); }
 .hack-night svg { width: 21px; height: 21px; display: block; }
-.ui-hidden .hack-night, .ui-hidden .hack-card { display: none !important; }
+.ui-hidden .hack-year, .ui-hidden .hack-night, .ui-hidden .hack-card { display: none !important; }
 .is-night .credit { color: #b9c6e6; text-shadow: 0 0 3px #0b1430, 0 0 3px #0b1430; }
 .is-night .label-poi, .is-night .label-room, .is-night .label-amenity { color: #dfe8ff; text-shadow: 0 0 2px #0b1430, 0 0 3px #0b1430, 0 0 4px #0b1430; }
 
@@ -72,6 +79,9 @@
   .hack-places { display: flex; gap: 6px; margin: 0; }
   .hack-place { padding: 7px 12px; border-radius: 999px; background: #f3f6fa; white-space: nowrap; line-height: inherit; }
   .hack-place img { display: none; }
+  .hack-year { top: 180px; left: 8px; right: auto; height: 40px; }
+  .is-walking .hack-year { top: 118px; left: auto; right: 8px; }
+  .panel.has-building ~ .hack-year { top: 108px; left: 8px; right: auto; }
   .hack-night { top: 408px; right: 8px; width: 40px; height: 40px; border-radius: 12px; }
   .is-walking .hack-night, .panel.has-building ~ .hack-night { top: 70px; border-radius: 50%; }
   .panel.has-building ~ .hack-night { right: 68px; top: 16px; }

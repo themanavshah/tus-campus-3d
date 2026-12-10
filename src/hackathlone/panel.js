@@ -1,11 +1,12 @@
 // The HackAthlone side of the interface: what the panel lists, the tour and its
 // card, the pins on the map, the rooms coloured on the floor plans, and the
-// switch between day and night.
+// switches between day and night and between the years.
 
 import * as THREE from 'three';
-import { PLACES, TOUR, WEEKEND } from './places.js';
-import { ROOMS } from './rooms.js';
-import { photo } from './art.js';
+import { PLACES, TOURS, WEEKENDS } from './places.js';
+import { roomsOf } from './rooms.js';
+import { photo, view } from './art.js';
+import { thisYear, year, YEARS } from './year.js';
 import './style.css';
 
 const LOGO = `${import.meta.env.BASE_URL}hackathlone/mark.svg`;
@@ -31,26 +32,28 @@ const el = (tag, props = {}, children = []) => {
 };
 const button = (cls, props, children) => el('button', { type: 'button', class: cls, ...props }, children);
 const rad = THREE.MathUtils.degToRad;
+const picture = (p) => (p.photo ? photo(p.photo) : p.view ? view(p.view) : null);
 
 // the rooms the event uses that are open on the campus anyway
 const ALSO = { engineering: ['W00'], main: ['Douglas Hyde Theatre', 'Student Canteen'], arena: ['Indoor Athletics Track'] };
-const used = (id, name) => !!name && !!ROOMS[id] && (name in (ROOMS[id].open || {}) || ALSO[id].includes(name));
 const ROOM_TINT = new THREE.Color('#8fb6ff');
 
 /** A room's name for the weekend, where it has one. */
-export const roomName = (id, space) => ROOMS[id]?.names?.[space?.n] || null;
+export const roomName = (id, space) => roomsOf(id)?.names?.[space?.n] || null;
 
 /** A floor plan: the rooms the event uses in blue, under the names they have for the weekend. */
 export function paintPlan(building, plan) {
-  if (!ROOMS[building.id] || !plan.spacesMesh) return;
+  const rooms = roomsOf(building.id);
+  if (!rooms || !plan.spacesMesh) return;
+  const used = (name) => !!name && (name in (rooms.open || {}) || ALSO[building.id].includes(name));
   const col = plan.spacesMesh.geometry.attributes.color;
   for (const { from, to, space } of plan.spacesMesh.userData.ranges) {
-    if (!used(building.id, space.n)) continue;
+    if (!used(space.n)) continue;
     for (let v = from * 3; v < to * 3; v++) col.setXYZ(v, ROOM_TINT.r, ROOM_TINT.g, ROOM_TINT.b);
   }
   col.needsUpdate = true;
   for (const l of plan.labels) {
-    if (ROOMS[building.id].zones?.some((z) => z.n === l.text)) { l.kind = 'room'; l.weight += 5000; continue; }
+    if (rooms.zones?.some((z) => z.n === l.text)) { l.kind = 'room'; l.weight += 5000; continue; }
     const name = roomName(building.id, l.space);
     if (!name) continue;
     l.text = name;
@@ -61,7 +64,7 @@ export function paintPlan(building, plan) {
 
 /**
  * ctx: what createHackathlone() was given. night: from night.js. app: what src/main.js can do:
- * { uiRoot, offFoot, startInside, startWalk, flyTo, setLabels, embed }.
+ * { uiRoot, offFoot, startInside, startWalk, flyTo, embed }, and toYear(y) from index.js.
  */
 export function createPanel(ctx, night, app) {
   const { terrain, shells, api } = ctx;
@@ -82,6 +85,7 @@ export function createPanel(ctx, night, app) {
   /** From the map, fly down to the place first; already on foot, cut to it. */
   function go(id, { now = false } = {}) {
     clearTimeout(timer);
+    if (!thisYear(PLACES[id])) app.toYear(PLACES[id].year);
     if (onFoot() || now) { stand(id); return; }
     const [x, z] = spotOf(PLACES[id]);
     app.flyTo({ target: new THREE.Vector3(x, terrain.heightAt(x, z), z), el: rad(24), dist: 95, ms: 1100 });
@@ -100,20 +104,29 @@ export function createPanel(ctx, night, app) {
   setNight(night.on);
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyN' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.matches?.('input, textarea')) setNight(!night.on); });
 
+  // ------------------------------------------------------------------ the year
+  const yearBtns = YEARS.map((y) => button('hack-yr', { text: String(y), onclick: () => app.toYear(y) }));
+  const yearBox = el('div', { class: 'hack-year', role: 'group', 'aria-label': 'Year' }, yearBtns);
+  function showYear() {
+    clearTimeout(timer);
+    endTour();
+    YEARS.forEach((y, i) => { yearBtns[i].classList.toggle('is-on', y === year); yearBtns[i].setAttribute('aria-pressed', String(y === year)); });
+  }
+
   // ------------------------------------------------------------------ the tour
   const card = el('section', { class: 'hack-card', 'aria-label': 'Tour', 'aria-live': 'polite' });
   function endTour() { step = null; card.classList.remove('is-on'); }
   function show(i, now) {
     if (step == null) before = night.on;
     step = i;
-    const s = TOUR[i], p = PLACES[s.at];
+    const tour = TOURS[year], s = tour[i], p = PLACES[s.at];
     setNight(!!s.night);
     const where = p.name === s.title ? p.where : `${p.name}, ${p.where}`;
-    const nav = (cls, icon, to, title) => { const b = button(`hack-step ${cls}`, { html: icon, title, 'aria-label': title, onclick: () => show(to) }); b.disabled = to < 0 || to >= TOUR.length; return b; };
+    const nav = (cls, icon, to, title) => { const b = button(`hack-step ${cls}`, { html: icon, title, 'aria-label': title, onclick: () => show(to) }); b.disabled = to < 0 || to >= tour.length; return b; };
     card.replaceChildren(
-      ...(p.photo ? [el('img', { class: 'hack-photo', src: photo(p.photo), alt: '', width: '480', height: '320' })] : []),
-      el('div', { class: 'hack-text' }, [el('h2', { text: s.title }), el('p', { text: where }), el('p', { class: 'hack-when', text: s.when })]),
-      el('div', { class: 'hack-nav' }, [nav('is-prev', ICON.left, i - 1, 'Previous'), el('span', { text: `${i + 1} of ${TOUR.length}` }), nav('is-next', ICON.right, i + 1, 'Next')]),
+      ...(picture(p) ? [el('img', { class: 'hack-photo', src: picture(p), alt: '', width: '480', height: '320' })] : []),
+      el('div', { class: 'hack-text' }, [el('h2', { text: s.title }), el('p', { text: where }), s.when && el('p', { class: 'hack-when', text: s.when })]),
+      el('div', { class: 'hack-nav' }, [nav('is-prev', ICON.left, i - 1, 'Previous'), el('span', { text: `${i + 1} of ${tour.length}` }), nav('is-next', ICON.right, i + 1, 'Next')]),
       button('hack-close', { html: ICON.close, title: 'Close the tour', 'aria-label': 'Close the tour', onclick: endTour }),
     );
     card.classList.add('is-on');
@@ -125,11 +138,11 @@ export function createPanel(ctx, night, app) {
 
   // ------------------------------------------------------------------ the panel
   let day = 0;
-  function weekend() {
+  function weekend(days) {
     const box = el('div', { class: 'hack-weekend' });
     const draw = () => box.replaceChildren(
-      el('div', { class: 'hack-days', role: 'group', 'aria-label': 'Day' }, WEEKEND.map(([name], i) => button(`hack-day ${i === day ? 'is-on' : ''}`, { 'aria-pressed': String(i === day), text: name, onclick: () => { day = i; draw(); } }))),
-      el('ul', { class: 'hack-times' }, WEEKEND[day][1].map(([time, what, id, dark]) => el('li', {}, button('hack-time', { onclick: () => { endTour(); setNight(!!dark); go(id); } }, [
+      el('div', { class: 'hack-days', role: 'group', 'aria-label': 'Day' }, days.map(([name], i) => button(`hack-day ${i === day ? 'is-on' : ''}`, { 'aria-pressed': String(i === day), text: name, onclick: () => { day = i; draw(); } }))),
+      el('ul', { class: 'hack-times' }, days[day][1].map(([time, what, id, dark]) => el('li', {}, button('hack-time', { onclick: () => { endTour(); setNight(!!dark); go(id); } }, [
         el('span', { class: 'hack-at', text: time }),
         el('span', { class: 'hack-what' }, [el('strong', { text: what }), el('span', { text: PLACES[id].name === what ? PLACES[id].where : PLACES[id].name })]),
       ])))),
@@ -137,18 +150,27 @@ export function createPanel(ctx, night, app) {
     draw();
     return box;
   }
-  const places = () => el('ul', { class: 'hack-places' }, Object.entries(PLACES).filter(([, p]) => p.photo && p.pin).map(([id, p]) => el('li', {}, button('hack-place', { onclick: () => { endTour(); go(id); } }, [
-    el('img', { src: photo(p.photo), alt: '', loading: 'lazy', width: '480', height: '320' }),
-    el('span', { text: p.name }),
-  ]))));
+  /** The places, building by building. */
+  function places() {
+    const by = new Map();
+    for (const [id, p] of Object.entries(PLACES)) {
+      if (!thisYear(p) || !p.pin || !picture(p)) continue;
+      const b = p.by || p.inside[0];
+      by.set(b, [...(by.get(b) || []), el('li', {}, button('hack-place', { onclick: () => { endTour(); go(id); } }, [
+        el('img', { src: picture(p), alt: '', loading: 'lazy', width: '480', height: '320' }),
+        el('span', { text: p.name }),
+      ]))]);
+    }
+    return [...by].flatMap(([b, cards]) => [el('h2', { text: shells.get(b).building.name }), el('ul', { class: 'hack-places' }, cards)]);
+  }
   /** What the panel lists above the buildings. */
   const nodes = () => [
     el('div', { class: 'hack-actions' }, [
       button('walk-start hack-tour', { onclick: () => show(0) }, [el('span', { html: ICON.play }), el('span', { text: 'Start the tour' })]),
       button('hack-walk', { text: 'Walk through', onclick: () => { endTour(); app.startWalk(); } }),
     ]),
-    el('h2', { text: 'Weekend' }), weekend(),
-    el('h2', { text: 'Places' }), places(),
+    ...(WEEKENDS[year] ? [el('h2', { text: 'Weekend' }), weekend(WEEKENDS[year])] : []),
+    ...places(),
   ];
 
   /** Walk straight into a room from its card on the floor plan, if it is open: a button, or null. */
@@ -165,7 +187,7 @@ export function createPanel(ctx, night, app) {
   }
 
   // ------------------------------------------------------------------ the pins on the map
-  const pins = () => (app.embed ? [] : Object.entries(PLACES).filter(([, p]) => p.pin).map(([id, p]) => {
+  const pins = () => (app.embed ? [] : Object.entries(PLACES).filter(([, p]) => p.pin && thisYear(p)).map(([id, p]) => {
     const [x, z] = spotOf(p);
     return { kind: 'hack', text: p.name, x, y: p.inside ? shells.get(p.inside[0]).top + 1 : terrain.heightAt(x, z) + 7, z, weight: p.pin === 'near' ? 3e6 : 4e6, lift: 60, maxDist: p.pin === 'near' ? 340 : 900, onClick: () => { endTour(); go(id); } };
   }));
@@ -175,10 +197,11 @@ export function createPanel(ctx, night, app) {
   const h1 = app.uiRoot.querySelector('.panel h1');
   h1.classList.add('hack-title');
   h1.replaceChildren(el('img', { src: LOGO, alt: '', width: '40', height: '41' }), el('span', { text: 'HackAthlone Campus' }));
-  app.uiRoot.append(nightBtn, card);
+  app.uiRoot.append(yearBox, nightBtn, card);
+  showYear();
 
   return {
-    nodes, pins, roomButton, go, setNight,
+    nodes, pins, roomButton, go, setNight, showYear,
     tour: (i = 0, now) => show(i, now),
     update() {
       if (step == null) return;

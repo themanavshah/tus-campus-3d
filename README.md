@@ -25,7 +25,7 @@ It was built for HackAthlone, the NASA Space Apps Challenge event hosted at TUS 
 
 ## HackAthlone version
 
-The `HackAthlone` branch sets the campus up for the weekend.
+The `HackAthlone` branch sets the campus up for the event. The switch at the top right changes the year.
 
 | | |
 | --- | --- |
@@ -34,12 +34,13 @@ The `HackAthlone` branch sets the campus up for the weekend.
 | ![Teams at work in Atrium U](docs/hackathlone-atrium.jpg) | ![The rocket and the logo on the front lawn](docs/hackathlone-lawn.jpg) |
 | Teams at work in Atrium U | The front lawn |
 
-- **Outdoors.** A castle arch at the Dublin Road gate, flags and banners along the path, a food truck by the Engineering Building and a village in front of the Arena.
-- **Indoors.** Registration, the Control Desk, the Opening Ceremony, meals, 33 rooms of the Engineering Building open and in use, and the Arena laid out for the event. Posters and room signs are on the walls.
-- **Tour.** Start the tour in the panel goes through the weekend in order. Every entry in the schedule and every place in the panel goes straight there.
-- **Night.** `N`, or the moon beside the compass.
+- **2026:** the event as it was, placed from the photos. Teams are in the Engineering Building, with the Control Desk inside its doors and the food truck outside. Registration, the ceremonies, the finals and the meals are in the Main Building.
+- **2027:** the plan. Registration, the control desks, the team tables and the stage are in the Arena. Teams still work in the Engineering Building, and judging and meals stay in the Main Building. The village in front of the Arena is an idea, not part of the plan.
+- **Both years:** a castle arch at the Dublin Road gate, flags and banners along the path, the rocket on the front lawn, drones and lights over the pitches, and posters and room signs on the walls.
+- **Tour:** Start the tour in the panel goes through the places of that year in order. Every place in the panel goes straight there.
+- **Night:** `N`, or the moon beside the compass.
 
-Links can open a place (`?hack=registration`), a stop of the tour (`?tour=3`) or the night (`?night=1`).
+Links can open a place (`?hack=registration`), a stop of the tour (`?tour=3`), the night (`?night=1`) or the plan for next year (`?year=2027`).
 
 `main` is the campus as it is. Everything for the event is in `src/hackathlone`, with a few short hooks elsewhere, so `main` can be merged into `HackAthlone` whenever it moves on. Nothing goes the other way.
 
@@ -100,7 +101,7 @@ src/
   inside.js            walking inside a building
   inside-fit.js        what stands in the rooms
   overlay.js           pins and furniture from a page that embeds the map
-  hackathlone/         the HackAthlone version: rooms, people, banners, night, tour
+  hackathlone/         the HackAthlone version: the two years, rooms, people, banners, night, tour
   route.js, walk.js    the walk through the campus
   jump.js              jumping, on the walk and inside
 scripts/

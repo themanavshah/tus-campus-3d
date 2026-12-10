@@ -2,6 +2,7 @@
 // gate to the three buildings, the village in front of the Arena, the logo on
 // the lawn and on the pitch, and people about the place.
 // Positions are metres on the map (x east, z south), as in src/route.js.
+// Most of it is there every year. What is there in one year only is drawn, and lit, apart.
 
 import * as THREE from 'three';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
@@ -9,20 +10,24 @@ import { Build } from './shapes.js';
 import { Crowd, place } from './people.js';
 import { piece } from './art.js';
 import { ROUTE } from '../route.js';
+import { year, YEARS } from './year.js';
 import * as P from './props.js';
 
 const { C } = P;
 const BASE = `${import.meta.env.BASE_URL}hackathlone/`;
 
 export function createOutside({ scene, terrain }) {
-  const b = new Build({ lit: true, owner: 'outside' });
-  const crowd = new Crowd({ lit: true, owner: 'outside', seed: 4021 });
   const group = new THREE.Group();
   group.name = 'hackathlone-outside';
   const ground = (x, z) => terrain.heightAt(x, z) + 0.14; // the top of the paving
   const level = (id) => terrain.level(id);
-  // what glows after dark: bulbs on strings, and lamps that also light the ground under them
-  const bulbs = [], lamps = [], washes = [];
+  // each part of the set-up has its own things and people, and what glows there after dark: bulbs on strings,
+  // lamps that also light the ground under them, and light up the walls
+  const part = (seed) => ({ b: new Build({ lit: true, owner: 'outside' }), crowd: new Crowd({ lit: true, owner: 'outside', seed }), bulbs: [], lamps: [], washes: [], group: new THREE.Group() });
+  const parts = { always: part(4021), 2026: part(977), 2027: part(1893) };
+  let b, crowd, bulbs, lamps, washes; // of the part being set up
+  const on = (name) => { ({ b, crowd, bulbs, lamps, washes } = parts[name]); };
+  on('always');
 
   // ------------------------------------------------------------------ placing things
   /** Stand what follows at (x, z), facing (dx, dz). */
@@ -44,17 +49,22 @@ export function createOutside({ scene, terrain }) {
     b.box(0, -0.04, 0, w + 0.1, h + 0.08, 0.05, C.white);
     b.box(0, h, 0.02, w + 0.2, 0.07, 0.09, C.leg); b.box(0, -0.07, 0.02, w + 0.2, 0.07, 0.09, C.leg);
   };
-  /** A lamp post with a banner on each side. */
-  const post = (x, z, dx, dz, name) => {
+  /** A lamp post with a banner on each side: which one, by year. */
+  const post = (x, z, dx, dz, names) => {
     at(x, z, dx, dz);
     b.box(0, -0.1, 0, 0.34, 0.2, 0.34, C.grey);
     b.post(0, 0, 0, 0.07, 0.05, 5.3, C.dark, { n: 8 });
     b.box(0.22, 5.22, 0, 0.9, 0.07, 0.2, C.dark); b.box(0.36, 5.19, 0, 0.56, 0.03, 0.16, '#fff6da');
-    const w = 0.78, h = w * piece(name).ratio, y = 2.75;
-    for (const yy of [y - 0.03, y + h + 0.03]) b.beam([0, yy, 0], [w + 0.12, yy, 0], 0.035, C.dark);
-    for (const s of [1, -1]) b.picture(name, s > 0 ? [0.08, y, 0.012] : [0.08 + w, y, -0.012], s > 0 ? [0.08 + w, y, 0.012] : [0.08, y, -0.012], s > 0 ? [0.08 + w, y + h, 0.012] : [0.08, y + h, -0.012], s > 0 ? [0.08, y + h, 0.012] : [0.08 + w, y + h, -0.012]);
     const [lx, ly, lz] = b.at(0.36, 5.15, 0);
     lamps.push({ x: lx, y: ly, z: lz, size: 3.2, pool: 6.5, hex: '#ffe2ae' });
+    for (const year of YEARS) {
+      on(year);
+      at(x, z, dx, dz);
+      const name = names[year], w = 0.78, h = w * piece(name).ratio, y = 2.75;
+      for (const yy of [y - 0.03, y + h + 0.03]) b.beam([0, yy, 0], [w + 0.12, yy, 0], 0.035, C.dark);
+      for (const s of [1, -1]) b.picture(name, s > 0 ? [0.08, y, 0.012] : [0.08 + w, y, -0.012], s > 0 ? [0.08 + w, y, 0.012] : [0.08, y, -0.012], s > 0 ? [0.08 + w, y + h, 0.012] : [0.08, y + h, -0.012], s > 0 ? [0.08, y + h, 0.012] : [0.08 + w, y + h, -0.012]);
+    }
+    on('always');
   };
   /** A string of bulbs through points [x, y, z], sagging between each two. */
   const festoon = (points, sag = 0.7) => {
@@ -90,19 +100,21 @@ export function createOutside({ scene, terrain }) {
   at(13.5, 152.2, -0.36, 0.93); P.flag(b, 'flag-blue', 4.4);
   at(20.9, 154, -0.36, 0.93); P.flag(b, 'flag-white', 4.4);
   [[24, 129], [17.4, 126.5], [10.8, 124.1], [4.2, 121.5]].forEach(([x, z], i) => { const q = alongRoute(x, z, 2.2); at(q.x, q.z, -q.t.x, -q.t.z); P.flag(b, i % 2 ? 'flag-white' : 'flag-blue', 4); });
-  const days = ['lamp-fri', 'lamp-sat', 'lamp-sun'];
+  const days = ['lamp-fri', 'lamp-sat', 'lamp-sun'], plain = ['facade-blue', 'facade-white']; // 2026 has its dates on them
   [
     [-6, 116.6, -2.4], [-12.6, 111, -2.4], [-60.8, 81.6, -2.4], [-71.8, 63, 2.2], [-67, 48, 2.2], [-61.2, 34, 2.2], [-48.6, 4.6, 2.2],
     [-25.7, -38, 2.4], [-26, -50, 2.4], [-33.4, -62.2, 2.4], [-50, -66.6, 2.4], [-68, -62.6, 2.4],
-  ].forEach(([x, z, off], i) => { const q = alongRoute(x, z, off); post(q.x, q.z, -q.t.x, -q.t.z, days[i % 3]); });
+  ].forEach(([x, z, off], i) => { const q = alongRoute(x, z, off); post(q.x, q.z, -q.t.x, -q.t.z, { 2026: days[i % 3], 2027: plain[i % 2] }); });
 
   // ------------------------------------------------------------------ the Main Building
   for (const u of [14, 46]) onFacade('main', 'wide', -8 + 0.9423 * u - 0.3348 * 0.08, 86.4 + 0.3348 * u + 0.9423 * 0.08, -0.3348, 0.9423, 4.86, 8.2);
-  // the front doors, with registration just inside them
-  at(-20.6, 91.4, -0.25, 0.97); P.rollup(b, 'roll-registration');
   at(-22.6, 91.2, -0.33, 0.94); P.flag(b, 'flag-blue', 4.2);
+  // the front doors, with registration just inside them
+  on(2026);
+  at(-20.6, 91.4, -0.25, 0.97); P.rollup(b, 'roll-registration');
   line(-15.3, 91.6, -0.3348, 0.9423, 4);
   someone(-21.4, 95, 0.6, 0.8, { wear: 'team', point: true });
+  on('always');
   chat(-25.4, 95.2, 3); chat(-40.4, 92.4, 2); chat(-49.2, 91.6, 3);
   // the court on the east side
   onFacade('main', 'wide', 61.64, 74, 0.94, 0.34, 4.1, 6);
@@ -122,19 +134,22 @@ export function createOutside({ scene, terrain }) {
   at(-85.3, -60.9, 1, 0.1); P.direction(b, 'dir-engineering-right', 1.15);
   at(-92.3, -117.4, 1, -0.03); P.backdrop(b, 4.2);
   // the food truck across the north end of the path, and its queue back down the path
+  on(2026);
   at(-91.7, -169.6, 0, 1); P.truck(b);
   { const [x, y, z] = b.at(-0.3, 2.3, 1.6); lamps.push({ x, y, z, size: 3, pool: 6, hex: '#ffcf8a' }); }
   for (const x of [-0.9, 0.2]) near(x, 0.3, 0, { wear: 'warm' }).y += 0.78;
   for (let i = 0; i < 11; i++) near(-1.2 + (i % 6) * 0.75 + crowd.rand() * 0.25, 2.3 + Math.floor(i / 6) * 0.85 + crowd.rand() * 0.2, Math.PI + (crowd.rand() - 0.5) * 0.5, { pack: crowd.rand() < 0.5 });
   line(-89.4, -164.2, 0.03, 1, 17);
   chat(-93.2, -158.4, 3); chat(-92.6, -149.6, 2);
+  on('always');
   chat(-91.4, -133.8, 3); chat(-90.6, -140.5, 2); chat(-91.2, -94.2, 2); chat(-90.8, -78.2, 3);
   festoon([[-91.6, 10.1, -76], pole(-86.4, -84.6, 4.6), [-92.2, 10.3, -92.6], pole(-86.1, -99, 4.6), [-92.6, 10.3, -107.6], pole(-86.5, -116, 4.6), [-93.2, 10.3, -123]], 0.8);
 
   // ------------------------------------------------------------------ the Arena and its village
+  on(2027);
   for (const [x, z, nx, nz, name] of [[-17.58, -16.58, -0.84, 0.54, 'facade-white'], [-11.1, -9.3, -0.71, 0.71, 'facade-blue'], [-1.98, -3.76, -0.42, 0.91, 'facade-white']]) onFacade('arena', name, x, z, nx, nz, 9.2, 3);
   onFacade('arena', 'wide', 119.6, -3.85, 0.11, 0.99, 5.9, 8);
-  at(70.4, -3.7, 0.06, 1); screen('slide-title', 6);
+  at(70.4, -3.7, 0.06, 1); screen('backdrop', 6);
   for (let i = 0; i < 16; i++) { const x = 66.4 + (i % 6) * 1.5 + crowd.rand() * 0.5, z = -0.4 + Math.floor(i / 6) * 0.75; someone(x, z, 70.4 - x, -3.7 - z, {}); }
   for (const [x, z, cloth, hex] of [[63.6, 8.1, 'cloth-food', C.blue], [69.4, 9.7, 'cloth-registration', C.white], [75.2, 11.2, 'cloth-volunteers', C.blue]]) { at(x, z, 0.24, -0.97); gazebo(cloth, 3, hex); }
   for (const [x, z] of [[84.6, 8.6], [88.8, 9.4], [92.8, 8.8], [96.8, 10.2]]) tableOf(x, z);
@@ -142,6 +157,7 @@ export function createOutside({ scene, terrain }) {
   festoon([[57, 6.8, -5.2], row[0], [64.4, 6.6, -6.2], row[1], [74, 8, -6.7], row[2], [84, 8, -4.4], row[3], [95, 8, -4.6], row[4]], 0.9);
   for (const [x, z, name] of [[43.2, -1.6, 'flag-blue'], [47.6, -0.4, 'flag-white'], [115.4, 0, 'flag-blue'], [118.4, -0.4, 'flag-white']]) { at(x, z, 0.1, 1); P.flag(b, name, 4.2); }
   chat(59, 1.6, 3); chat(101.4, 9.4, 4); chat(97.4, 2, 2); chat(113.4, 1.4, 3);
+  on('always');
   // the plaza, and round the paths
   chat(-63, -45.6, 4); chat(-70.4, -40.2, 3); chat(-55.2, -60.2, 2); chat(-23.6, -29.4, 2); chat(-70.6, 74.6, 2); chat(22, 135.4, 2);
 
@@ -168,7 +184,7 @@ export function createOutside({ scene, terrain }) {
     const h = (w * 9) / 16, y = 1.5;
     for (const s of [-1, 1]) { b.box(s * (w / 2 + 0.25), -0.1, 0, 0.3, y + h + 0.6, 0.3, '#333b47'); b.box(s * (w / 2 + 0.25), -0.1, -0.3, 1, 0.16, 1.8, C.dark); for (let k = 0; k < 2; k++) b.box(s * (w / 2 + 0.95), k * 0.72, 0.2, 0.6, 0.7, 0.6, '#20252e'); }
     b.box(0, y - 0.12, -0.06, w + 0.24, h + 0.24, 0.2, '#15181d');
-    b.poster(name, 0, y, 0.06, w, h);
+    P.onScreen(b, name, 0, y, 0.06, w, h);
     b.box(0, y + h + 0.2, 0, w + 0.8, 0.25, 0.25, '#333b47');
     const [x, yy, z] = b.at(0, y + h / 2, 0.6);
     lamps.push({ x, y: yy, z, size: 0, pool: 9, hex: '#6f9cff' }); // lights the ground only
@@ -197,7 +213,10 @@ export function createOutside({ scene, terrain }) {
     lamps.push({ x: lx, y: ly, z: lz, size: 9, pool: 10, hex: '#ffb46b' });
   })(35.4, 121.4);
 
-  group.add(...b.meshes('hackathlone-outside'), ...crowd.meshes());
+  for (const p of Object.values(parts)) {
+    p.group.add(...p.b.meshes('hackathlone-outside'), ...p.crowd.meshes());
+    group.add(p.group);
+  }
 
   // the logo, cut out and stood on the lawn
   new SVGLoader().load(`${BASE}mark.svg`, ({ paths }) => {
@@ -288,6 +307,11 @@ export function createOutside({ scene, terrain }) {
   for (let i = 0; i < 8; i++) { const v = 3 + i * 5.6; washes.push([-91.2 - 0.99951 * v, level('engineering'), -57.5 + 0.03135 * v + 0.28, 0.03, 1, 4.4, 9]); }
   for (const [x, z, nx, nz] of [[-20.85, -23.06, -0.95, 0.32], [-17.58, -16.58, -0.84, 0.54], [-14.4, -12.4, -0.77, 0.63], [-11.1, -9.3, -0.71, 0.71], [-6.6, -5.7, -0.5, 0.86], [-1.98, -3.76, -0.42, 0.91], [3, -2.5, -0.22, 0.98], [114, -3.22, 0.11, 0.99], [119, -3.8, 0.11, 0.99], [124, -4.36, 0.11, 0.99]]) washes.push([x + nx * 0.3, level('arena'), z + nz * 0.3, nx, nz, 4.4, 9]);
 
-  const api = { group, bulbs, lamps, washes, signs: [], onSign: null, stroll, ground };
+  const api = {
+    group, parts, signs: [], onSign: null, stroll, ground,
+    /** Put up what is there in one year, and take down what is there in the other. */
+    show(y) { for (const other of YEARS) parts[other].group.visible = other === y; },
+  };
+  api.show(year);
   return api;
 }

@@ -286,7 +286,7 @@ function setLabels() {
       x: model.labelAt?.[0] ?? (x0 + x1) / 2,
       z: model.labelAt?.[1] ?? (z0 + z1) / 2,
       y: top + 4,
-      lift: EMBED ? 120 : 0, // up clear of any pins standing over the roof
+      lift: EMBED ? 120 : 48, // up clear of any pins standing over the roof, and of the way in
       weight: building.featured ? 1e7 : 1e6,
       maxDist: walk?.active ? 200 : undefined, // on foot, name only the buildings nearby
       onClick: () => selectBuilding(building.id),
@@ -442,6 +442,7 @@ function writeUrl() {
   if (state.explode) q.set('f', 'all');
   else if (state.floor != null) q.set('f', String(state.floor));
   if (state.room) q.set('room', state.room.id);
+  hack?.link(q);
   const s = q.toString();
   history.replaceState(null, '', s ? `?${s}` : location.pathname);
 }
@@ -586,6 +587,37 @@ function stopWalk() {
 
 // ------------------------------------------------------------------ inside a building
 const walkingInside = () => !!insideNow?.active;
+/** The walk through the inside of a building, set up as the event has it now. */
+function makeInside(id) {
+  const { building, model, base } = shells.get(id);
+  const it = createInside({
+    scene,
+    camera,
+    canvas,
+    building,
+    floorY: model.floorY,
+    baseY: base + FLOOR_LIFT,
+    extra: hack.inside(building),
+    onChange: () => ui?.renderInside(it),
+    onExit: (i) => stopInside({ door: it.entrances[i] }),
+    onCut: () => { canvas.classList.remove('is-cut'); void canvas.offsetWidth; canvas.classList.add('is-cut'); },
+  });
+  return it;
+}
+/** Put one in the place of the one a building has: the same walls and doors, set up another way. Anyone in there stays. */
+function setInside(id, it) {
+  const old = insides.get(id);
+  const here = old.active && old.pose();
+  if (here) old.exit(); else old.preview(old.previewing = false);
+  if (leaving?.it === old) leaving = null;
+  it.entrances = old.entrances; // what the sliding doors go by
+  insides.set(id, it);
+  if (insideNow === old) insideNow = it;
+  if (here) { it.enter(here); it.debug.st.pitch = here.pitch; }
+  // its floor plans are drawn afresh
+  for (const plan of plans.get(id) || []) { scene.remove(plan.group); plan.group.traverse((o) => o.geometry?.dispose()); }
+  plans.delete(id);
+}
 const COARSE = window.matchMedia?.('(pointer: coarse)').matches; // a touch screen: no E key
 const ENTER_REACH = 45, LEAVE_REACH = 16; // metres from the building (outside) or the door (inside) within which E works on foot
 /** The door the E key goes in by: on the walk the nearest open door among the buildings close by, on the map the main entrance of the open building or of the one nearest the middle of the view. Gives { it, door }. */
@@ -973,20 +1005,8 @@ async function boot() {
   api.walk = walk;
   api.camera = camera;
   hack = await createHackathlone({ scene, camera, renderer, sun, terrain, campus, shells, controls, api });
-  for (const [id, { building, model, base, group }] of shells) {
-    if (!hasInside(id)) continue;
-    const it = createInside({
-      scene,
-      camera,
-      canvas,
-      building,
-      floorY: model.floorY,
-      baseY: base + FLOOR_LIFT,
-      extra: hack.inside(building),
-      onChange: () => ui?.renderInside(it),
-      onExit: (i) => stopInside({ door: it.entrances[i] }),
-      onCut: () => { canvas.classList.remove('is-cut'); void canvas.offsetWidth; canvas.classList.add('is-cut'); },
-    });
+  for (const [id, { base, group }] of shells) {
+    const it = hasInside(id) && makeInside(id);
     if (!it) continue;
     insides.set(id, it);
     for (const door of it.entrances) group.add(openDoors(door, base));
@@ -1018,7 +1038,7 @@ async function boot() {
     walkJump: (i) => walk.jump(i),
     tilt: () => flyTo({ el: THREE.MathUtils.degToRad(readView().el > THREE.MathUtils.degToRad(75) ? 40 : 89), ms: 600 }),
   });
-  hack.start({ uiRoot, offFoot, startInside, startWalk, flyTo, setLabels, embed: EMBED });
+  hack.start({ uiRoot, offFoot, startInside, startWalk, flyTo, makeInside, setInside, refresh: () => apply({ fly: false }), embed: EMBED });
   if (params.get('ui') === '0') ui.hide();
 
   // start-up state from the URL

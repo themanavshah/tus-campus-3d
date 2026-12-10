@@ -5,7 +5,8 @@
 import { Build } from './shapes.js';
 import { Crowd } from './people.js';
 import { piece } from './art.js';
-import { ROOMS, signFor } from './rooms.js';
+import { roomsOf, signFor } from './rooms.js';
+import { year as now } from './year.js';
 import { trackFrame } from '../decor.js';
 import * as THREE from 'three';
 import * as P from './props.js';
@@ -15,12 +16,13 @@ const BAGS = ['#3a66b8', '#c2543f', '#3d8f5f', '#d9a632', '#5a4b86', '#2b3342'];
 /** The glass of the windows added to rooms; tinted at night. */
 export const windowGlass = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
-/** What HackAthlone adds inside a building, or null when it does not use it. */
+/** What HackAthlone adds inside a building in the year on show, or null when it does not use it. */
 export function insideOf(id, building) {
-  if (!ROOMS[id]) return null;
+  const cfg = roomsOf(id), year = now; // it may only be furnished once the other year is on show
+  if (!cfg) return null;
   let set = null, signs = [];
   return {
-    cfg: ROOMS[id],
+    cfg,
     fittings(env, tools) { set = new Set3D(id, env, tools); signs = []; return kinds(set); },
     sign(door) {
       const name = signFor(door.room.n);
@@ -30,8 +32,8 @@ export function insideOf(id, building) {
     },
     dress(ctx) {
       for (const s of signs) P.onWall(set.art.move(s.x - s.nx * 0.01, s.y, s.z - s.nz * 0.01, Math.atan2(s.nx, s.nz)), s.name, 0.5, 1.68);
-      screens(set, ctx);
-      ({ engineering, main, arena }[id])(set, ctx, building);
+      screens(set, ctx, year);
+      ({ engineering, main, arena }[id])(set, ctx, building, year);
       windows(set, ctx);
       ctx.group.add(...set.art.meshes(`hackathlone-${id}`), ...set.crowd.meshes());
     },
@@ -317,9 +319,9 @@ function kinds(S) {
 
 // ------------------------------------------------------------------ what hangs and stands outside the rooms
 /** The slides on the screens of the halls, someone presenting, and an audience. */
-function screens(S, ctx) {
+function screens(S, ctx, year) {
   for (const Fj of ctx.F) for (const q of Fj.screens) {
-    const name = { X103: 'slide-pitch', Y103: 'slide-title', Y206: 'slide-prizes', C1164: 'slide-pitch', 'Douglas Hyde Theatre': 'slide-title' }[q.sp.n] || 'slide-title';
+    const name = { X103: 'slide-pitch', Y103: 'slide-title', Y206: 'slide-prizes', C1164: 'slide-pitch', 'Douglas Hyde Theatre': year === 2026 ? 'slide-title' : 'slide-pitch' }[q.sp.n] || 'slide-title';
     const w = Math.min(q.w, (q.y1 - q.y0) / piece(name).ratio), h = w * piece(name).ratio, ym = (q.y0 + q.y1) / 2;
     S.put(Fj, q.u, q.v, q.dir, 0);
     S.art.quad([-q.w / 2, q.y0, 0.008], [q.w / 2, q.y0, 0.008], [q.w / 2, q.y1, 0.008], [-q.w / 2, q.y1, 0.008], '#0b2f7c');
@@ -430,12 +432,12 @@ function controlDesk(S, F) {
   if (F[1]) { S.put(F[1], 52.62, 8.2, 1, 0, 1.1); P.hung(b, 'wide', 4.4, { rod: false }); }
 }
 
-function main(S, ctx) {
+function main(S, ctx, building, year) {
   const { F } = ctx, Fj = F[0];
   // meals in the canteen
   const eating = Fj.solid.filter((sp) => sp.n === 'Student Canteen' || sp.n === 'Café Barista');
   S.seated(Fj, 0.5, { pose: 'sit', wear: 'mix', within: (u, v) => eating.some((sp) => ctx.contains(sp, ...ctx.toXZ(u, v))) });
-  registration(S, Fj);
+  if (year === 2026) registration(S, Fj);
   for (const [u, v, name, w] of [[-5.6, -2.2, 'welcome', 0.8], [-8.9, -0.4, 'schedule', 0.8], [-5.6, -12.4, 'challenges', 0.8], [-4.6, -15.2, 'help', 0.7], [23.2, -22, 'schedule', 0.8], [47.5, -22.6, 'welcome', 0.8], [58.6, -28.6, 'schedule', 0.8], [-26.6, -22, 'schedule', 0.8]]) S.hang(ctx, Fj, u, v, name, w);
 }
 
@@ -499,7 +501,7 @@ function arena(S, ctx, building) {
   ctx.plain.poly([ring], Fj.y + 0.035, '#d6dbe3');
   // the stage, on the north side
   place(0, -13.1, 0, 1);
-  P.stage(b, 13, 4.2, 1, 'slide-title', 8.6); S.block(13.2, 4.8);
+  P.stage(b, 13, 4.2, 1, 'backdrop', 8.6); S.block(13.2, 4.8);
   for (const [x, z, t, o] of [[-3.4, 0.6, 0.2, { point: true, wear: 'team' }], [-2.3, 0.4, -0.1, { wear: 'team' }]]) S.near(x, z, t, o).y += 1;
   // the hub in the middle: six desks in a ring, facing out
   const hub = [['cloth-help', 0], ['cloth-mentors', 1], ['cloth-tech', 2], ['cloth-aid', 3], ['cloth-food', 4], ['cloth-volunteers', 5]];

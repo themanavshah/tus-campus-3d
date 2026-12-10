@@ -295,6 +295,11 @@ export const MACHINES = [
 ];
 
 // ------------------------------------------------------------------ big pieces
+/** A picture as large as fits on a screen `w` by `h`, the middle of its foot at (x, y, z). */
+export function onScreen(b, name, x, y, z, w, h) {
+  const k = piece(name).ratio, pw = Math.min(w, h / k);
+  b.poster(name, x, y + (h - pw * k) / 2, z, pw);
+}
 /** A stage with a big screen and speakers. `w` wide, `d` deep. */
 export function stage(b, w, d, h, screen, sw) {
   b.shadow(0, 0, w + 1.2, d + 1.4);
@@ -303,7 +308,7 @@ export function stage(b, w, d, h, screen, sw) {
   for (const s of [-1, 1]) { b.box(s * (w / 2 - 1.2), 0, d / 2 + 0.32, 1.2, h * 0.5, 0.64, '#3a4454'); }
   const sh = (sw * 9) / 16, y = h + 0.55, z = -d / 2 + 0.35;
   b.box(0, y - 0.12, z - 0.16, sw + 0.24, sh + 0.24, 0.24, C.dark);
-  b.poster(screen, 0, y, z, sw, sh);
+  onScreen(b, screen, 0, y, z, sw, sh);
   for (const s of [-1, 1]) {
     const x = s * (sw / 2 + 0.75);
     b.box(x, h, z, 0.14, sh + 1.2, 0.14, C.steel); // truss legs

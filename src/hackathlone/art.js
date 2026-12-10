@@ -34,3 +34,4 @@ export function piece(name) {
 }
 
 export const photo = (id) => `${BASE}photos/${id}.webp`;
+export const view = (id) => `${BASE}views/${id}.webp`;
