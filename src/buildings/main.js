@@ -216,6 +216,17 @@ function paintEdge(g, w, h, info, level) {
     g.restore();
     return undefined;
   }
+  // ground floor, west wall towards the Engineering path: a glazed stretch in the blockwork (Sahir's review,
+  // 6 December 2026, pointed at v -21.6; the 8 m width is a guess to check)
+  if (e.face === 'W' && e.u < -50 && Math.min(e.va, e.vb) < -25.6 && Math.max(e.va, e.vb) > -17.6) {
+    blockGround(g, w, h, false);
+    const x0 = along(-25.6, e.va, e.vb), x1 = along(-17.6, e.va, e.vb);
+    g.save();
+    g.translate(Math.min(x0, x1), 0);
+    entranceGlass(g, Math.abs(x1 - x0), h);
+    g.restore();
+    return undefined;
+  }
   return blockGround(g, w, h, zone !== 'theatre');
 }
 

@@ -131,9 +131,9 @@ export const FOOTPATHS = [
   { w: 2.2, p: [[-83, 66.2], [-82.6, 80], [-82.4, 96], [-84.4, 104.4], [-87.2, 110.6]] },
   // from the front lane crossing to the Dublin Road steps
   { w: 2.2, p: [[-57.4, 105.8], [-60.6, 108.4], [-66, 110.4]] },
-  // the garden path: Dublin Road gate, through the trees, to the Main Building's front door
-  { w: 2.2, p: [[16.2, 154.8], [17, 152.4], [19.4, 146.4], [20.6, 142], [24.8, 138.4], [29.3, 135.7], [30.9, 131.4]] },
-  { w: 2, p: [[30.9, 131.4], [20, 127.6], [8, 123.2], [0.9, 120.2], [-6, 116.6], [-10.6, 113], [-14.2, 108.6], [-16.6, 103.6], [-17.8, 97.6]] },
+  // the garden path: Dublin Road gate, through the trees, to the Main Building's front door, in dark brick
+  { w: 2.2, brick: true, p: [[16.2, 154.8], [17, 152.4], [19.4, 146.4], [20.6, 142], [24.8, 138.4], [29.3, 135.7], [30.9, 131.4]] },
+  { w: 2.2, brick: true, p: [[30.9, 131.4], [20, 127.6], [8, 123.2], [0.9, 120.2], [-6, 116.6], [-10.6, 113], [-14.2, 108.6], [-16.6, 103.6], [-17.8, 97.6]] },
   // the same path on to the east, towards the McCormack Building
   { w: 2, p: [[30.9, 131.4], [38.3, 133.8], [52, 139], [67.2, 144.6], [72.9, 146.3], [84.4, 144.1], [95, 145.7]] },
   // Main Building yard path from the Arena road crossing
@@ -178,11 +178,26 @@ export const PAVING = [
   [[40, -4.6], [51, -4.6], [52.6, 0.8], [62, 0.4], [63, -5.6], [77, -6.6], [86, -3.6], [99, -4.6], [100, 2.4], [110, 1.4], [109.6, -2.6], [120.6, -4.2], [121.2, 1], [115.4, 2.4], [109, 7], [103.2, 13.6], [98.6, 18.4], [90.4, 17], [78.2, 13.8], [58.6, 8.1], [52.5, 6.2], [40, 3.4]],
   // Main Building entrance court and the yard between its wings
   [[61.6, 57], [64.6, 54.8], [65.6, 51.3], [84.2, 58], [86.4, 60], [85.4, 68], [86.6, 74.6], [84, 75], [77.4, 72.7], [70.7, 90.6], [57.9, 86.1], [65.4, 66.7], [57, 62.9], [57.6, 60.6]],
-  // forecourt in front of the Main Building's drum and south-west door
-  [[-41, 87.8], [-33, 87.4], [-19.2, 89.4], [-15.2, 90.4], [-14, 94.4], [-9.8, 93.4], [-8.4, 97.6], [-12.6, 98.6], [-21, 94.6]],
   // paved apron of the drop-off (the L by the entrance road)
   [[-98.3, 62.6], [-90, 64.2], [-84, 65.2], [-83.6, 70], [-98.3, 67.6]],
 ];
+
+/** Dark brick paving (outlines): the forecourt in front of the Main Building's drum and front door. */
+export const BRICK = [
+  [[-41, 87.8], [-33, 87.4], [-19.2, 89.4], [-15.2, 90.4], [-14, 94.4], [-9.8, 93.4], [-8.4, 97.6], [-12.6, 98.6], [-21, 94.6]],
+];
+
+/** Dark concrete slabs (outlines): the fountain garden on the path from the Dublin Road gate (Sahir's photos, 10 December 2026). */
+export const SLABS = [[[16.59, 115.44], [1.87, 109.36], [-4.59, 125], [10.13, 131.08]]];
+
+/** The square stone fountain in the garden: centre, side, turn (radians). */
+export const FOUNTAINS = [{ at: [9.05, 116.74], s: 4.4, a: -2.75 }];
+
+/** The stone crescent sculpture on its plinth, north of the path through the garden. */
+export const SCULPTURES = [{ at: [-1.37, 124.5], a: -0.39 }]; // `a`: the turn that faces it to the path
+
+/** Stone benches: from `a` to `b`. */
+export const BENCHES = [{ a: [8.53, 128.7], b: [6.69, 127.94] }];
 
 /** The round seat on the Main Building's west lawn. */
 export const DISCS = [{ at: [-52, 85.7], r: 3.1 }];
@@ -196,6 +211,8 @@ export const STEPS = [
   { a: [-63.4, -47], b: [-59.9, -47], n: 3, step: [0, 0.5] },
   // Engineering south-east corner pad
   { a: [-81.5, -60.4], b: [-77.9, -60.4], n: 4, step: [0, 0.5] },
+  // the pitch path, a short flight east of the corner pad (Sahir's review, 6 December 2026; number of treads assumed)
+  { a: [-72.4, -64.0], b: [-72.4, -61.0], n: 5, step: [0.4, 0] },
   // Dublin Road steps
   { a: [-72.2, 111.4], b: [-66.2, 110.2], n: 6, step: [0.12, 0.7] },
   // Mary Ward south terrace
@@ -221,16 +238,26 @@ export const PLANTERS = [
   { h: 0.35, p: [[-30.6, 97], [-27.8, 97.2], [-28.6, 108.4], [-31.6, 108]] }, // front car park island
 ];
 
+/** Rooms whose floor sits below the ground (the raked Douglas Hyde Theatre): the ground is cut away under them. */
+export const SUNK = [{ building: 'main', floor: 0, space: 'Douglas Hyde Theatre' }];
+
 /** Clipped hedges: centre line, width, height. */
 export const HEDGES = [
   { w: 1.2, h: 1.4, p: [[15.7, 150.2], [17.45, 145.75], [18.77, 140.84], [23.6, 136.73], [27.35, 134.44]] }, // gate path, west side
   { w: 1.2, h: 1.4, p: [[19.5, 151.8], [21.35, 147.05], [22.43, 143.16], [26, 140.07], [29.45, 137.96]] }, // gate path, east side
+  // on along the path to the Main Building's front door, both sides, open round the fountain garden
+  { w: 1, h: 1.4, p: [[27.42, 128.23], [24.7, 127.28], [21.97, 126.33], [19.3, 125.37], [16.64, 124.4], [13.97, 123.42]] },
+  { w: 1, h: 1.4, p: [[26.2, 131.72], [23.48, 130.77], [20.75, 129.82], [18.03, 128.85], [15.36, 127.87], [12.7, 126.89]] },
+  { w: 1, h: 1.4, p: [[-1.69, 116.76], [-4.99, 115.05], [-8.31, 112.44], [-10.07, 110.73], [-12.64, 107.6], [-13.73, 105.3], [-14.33, 104.05]] },
+  { w: 1, h: 1.4, p: [[-3.41, 120.04], [-7.01, 118.15], [-10.59, 115.36], [-12.93, 113.07], [-15.76, 109.6], [-17.07, 106.9], [-17.67, 105.65]] },
   { w: 1.2, h: 1, p: [[93.4, 60], [92.6, 67.6], [95, 71.6], [101, 72.6], [107.4, 71.6], [110, 67], [110.4, 60]] }, // lawn tip in the entrance court
   { w: 1.2, h: 1.2, p: [[74, 24.7], [84, 28.4], [91.6, 31.2]] }, // Main Building north wing, east end
 ];
 
 /** Black metal railings (posts and two rails, 1.1 m). They run beside paths, never across one. */
 export const RAILINGS = [
+  // the north edge of the wide path from the pitches down to the Arena, from the pitch path junction (Sahir's review, 6 December 2026)
+  { p: [[-37.78, -63.72], [-28.38, -54.32]] },
   // the plaza's main flight, both sides
   { p: [[-61.2, -39.6], [-61.2, -31.6]] },
   { p: [[-55.8, -39.6], [-55.8, -31.6]] },
@@ -381,15 +408,17 @@ export const BAYS = [
 /** Yellow hatched boxes. */
 export const HATCH = [
   [[-39.5, 99.6], [-33.4, 101.6], [-35.4, 107.4], [-41.4, 105.4]],
-  [[-23.4, 91.6], [-18.6, 92.8], [-19.8, 96.8], [-24.6, 95.6]],
 ];
+
+/** Yellow boxes with a cross, kept clear: in front of the Main Building's front doors. */
+export const HATCH_X = [[[-18.78, 89.26], [-15.2, 90.53], [-16.47, 94.11], [-20.05, 92.84]]];
 
 /** Lawn trees: [x, z, height]. Positions from the imagery; heights by eye. */
 export const TREES = [
   // Main Building front and west lawn
   [-85.8, 98.6, 9], [-64.6, 106.4, 10], [-69, 90.6, 8], [-48.8, 96.6, 6], [-52.8, 111.4, 7], [-39.5, 118.4, 7], [-60.4, 38.4, 5], [-68.3, 58.2, 5],
   // the garden between the Main Building and the Dublin Road
-  [-15, 122, 9], [-6, 126, 10], [-2, 108.6, 9], [8.8, 104.6, 6], [5, 129, 11], [12, 136, 10], [22, 119, 9], [27.6, 124.4, 8], [37, 114, 8], [41, 146, 12], [50, 128, 7], [56, 156, 8],
+  [-15, 122, 9], [-6, 126, 10], [-2, 108.6, 9], [8.8, 104.6, 6], [5, 129, 9, 'conifer'], [11.85, 114.67, 9, 'cypress'], [8.54, 113.3, 9, 'cypress'], [12, 136, 10], [22, 119, 9], [27.6, 124.4, 8], [37, 114, 8], [41, 146, 12], [50, 128, 7], [56, 156, 8],
   // Arena road and the entrance court
   [17, 13, 7], [36, 14.4, 9], [48.9, 21.4, 9], [107.6, 30.8, 7], [103.2, 41.5, 7], [98.4, 52.8, 7], [70.6, 68, 5.5], [64.4, 80.6, 5.5], [101.4, 64.6, 4.5],
   // roundabout lawns
@@ -445,6 +474,9 @@ export function obstacles() {
   for (const b of BOLLARDS) points.push({ at: b, r: 1, what: 'bollard' });
   for (const b of BIKE_STANDS) points.push({ at: b, r: 1.2, what: 'bike stand' });
   for (const d of DISCS) points.push({ at: d.at, r: 1.4 + 1, what: 'round seat' });
+  for (const f of FOUNTAINS) points.push({ at: f.at, r: f.s * 0.71 + 1, what: 'fountain' });
+  for (const sc of SCULPTURES) points.push({ at: sc.at, r: 1.8, what: 'sculpture' });
+  for (const b of BENCHES) lines.push({ p: [b.a, b.b], r: 1, what: 'bench' });
   for (const b of barriers()) lines.push({ p: b.p, r: 1, what: b.what });
   for (const h of HEDGES) lines.push({ p: h.p, r: h.w / 2 + 1, what: 'hedge' });
   for (const pl of PLANTERS) rings.push({ p: pl.p, r: 1, what: 'planting bed' });

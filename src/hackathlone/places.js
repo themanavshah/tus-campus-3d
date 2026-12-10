@@ -27,8 +27,8 @@ export const PLACES = {
 
   registration: { year: 2026, name: 'Registration Check-in', where: 'Main Building front hall', inside: ['main', 0, -11.04, 70.46, 142], at: [-15.8, 73.9], photo: 'registration', pin: true },
   theatre: { name: 'Douglas Hyde Theatre', where: 'Main Building', inside: ['main', 0, -19.3, 82.4, 70], photo: 'ceremony', pin: true },
-  stage: { name: 'Douglas Hyde Theatre', where: 'Main Building', inside: ['main', 0, -30, 76, -110], photo: 'finals' },
-  canteen: { name: 'Student Canteen', where: 'Main Building', inside: ['main', 0, 18.4, 74.9, 62], photo: 'canteen', pin: true },
+  stage: { name: 'Douglas Hyde Theatre', where: 'Main Building', inside: ['main', 0, -30.6, 77.73, -110], photo: 'finals' },
+  canteen: { name: 'Student Canteen', where: 'Main Building', inside: ['main', 0, 9.76, 67.77, 66], photo: 'canteen', pin: true },
   finals: { name: 'Earl of Ross', where: 'Main Building', inside: ['main', 0, 46.17, 71.75, 32], photo: 'crowd', pin: 'near' },
 };
 

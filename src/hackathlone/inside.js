@@ -23,7 +23,7 @@ export function insideOf(id, building) {
   let set = null, signs = [];
   return {
     cfg,
-    fittings(env, tools) { set = new Set3D(id, env, tools); signs = []; return kinds(set); },
+    fittings(env, own) { set = new Set3D(id, env, own.tools); signs = []; return kinds(set, own); },
     sign(door) {
       const name = signFor(door.room.n);
       if (!name) return false;
@@ -75,7 +75,7 @@ class Set3D {
   }
   /** People in some of the seats of a room (those from `from` on). */
   seated(Fj, share, { from = 0, pose = 'sit', wear = 'mix', within = () => true } = {}) {
-    for (const [u, v, du, dv] of Fj.seats.slice(from)) if (within(u, v) && this.rand() < share) this.person(Fj, u, v, du, dv, { pose, wear });
+    for (const [u, v, du, dv, h = 0] of Fj.seats.slice(from)) if (within(u, v) && this.rand() < share) this.person(Fj, u, v, du, dv, { pose, wear }).y += h;
   }
   /**
    * Spots along a wall of a room, `w` apart, clear of its doors: [u, v, du, dv] facing in.
@@ -116,7 +116,7 @@ class Set3D {
 }
 
 // ------------------------------------------------------------------ kinds of room
-function kinds(S) {
+function kinds(S, own) {
   const { art: b, tools } = S;
 
   /** A table for four with laptops on it and a team round it. */
@@ -285,12 +285,8 @@ function kinds(S) {
     [[0, 0.8, 2], [0.8, 0, 3], [-0.8, 0, 1]].forEach(([x, z, t]) => { P.chair(b, x, z, t, C.wood); });
     S.near(-0.8, 0, Math.PI / 2, { pose: 'sit' }); S.near(0.8, 0, -Math.PI / 2, { pose: 'sit' });
   };
-  /** The canteen: its tables keep clear of registration, and food is served from the counter. */
-  fit.tables = (sp, Fj, doors) => {
-    if (sp.k === 'room') { servery(Fj); return; }
-    const big = sp.a > 500;
-    for (const [u, v] of tools.grid(sp, Fj, doors, { pu: big ? 4.2 : 3.4, pv: big ? 4.0 : 3.3, hu: 0.8, hv: 0.92, m: big ? 0.9 : 0.5, door: big ? 3.2 : 2.3 })) if (!(big && u > -17.5 && u < -4 && v > -15.2)) tools.table(Fj, u, v);
-  };
+  /** The canteen, with food served from the counter. */
+  fit.canteen = (sp, Fj, doors) => (sp.k === 'room' ? servery(Fj) : own.canteen(sp, Fj, doors));
   /** The counter along the kitchen wall, its staff, and the queue along it and out of the door. */
   const servery = (Fj) => {
     for (const [u, v] of [[1.6, -35.3], [4.6, -35.3], [7.6, -35.3], [11.8, -34], [14.8, -34]]) {
@@ -330,7 +326,7 @@ function screens(S, ctx, year) {
     const inside = (u, v) => u > q.sp.uv.u0 && u < q.sp.uv.u1 && v > q.sp.uv.v0 && v < q.sp.uv.v1;
     S.seated(Fj, full ? 0.86 : 0.5, { pose: 'watch', within: inside });
     const p = S.near(full ? 2.4 : 2.0, full ? 1.4 : 1.1, -0.35, { point: true, wear: full ? 'team' : 'mix' });
-    if (full) { p.y += 0.3; S.near(-2.2, 1.5, 0.3, { wear: 'team' }).y += 0.3; } else S.near(2.8, 1.0, -0.3, {});
+    if (full) { p.y += q.stage; S.near(-2.2, 1.5, 0.3, { wear: 'team' }).y += q.stage; } else S.near(2.8, 1.0, -0.3, {});
   }
 }
 
@@ -447,12 +443,6 @@ function main(S, ctx, building, year) {
  */
 function registration(S, Fj) {
   const b = S.art;
-  // the office is built out over three walls of the theatre's lobby
-  for (const [u1, v1, u2, v2, o] of [[-11.19, -4.25, -11.18, -5.26, {}], [-11.18, -5.26, -14.72, -7.49, { sign: true, bays: 5 }], [-14.72, -7.49, -16.15, -7.52, { door: true, bays: 2 }]]) {
-    const w = Math.hypot(u2 - u1, v2 - v1), nu = -(v2 - v1) / w, nv = (u2 - u1) / w; // facing the hall
-    P.kiosk(S.put(Fj, (u1 + u2) / 2 + nu * 0.07, (v1 + v2) / 2 + nv * 0.07, nu, nv), w + 0.1, o);
-  }
-  P.lockers(S.put(Fj, -20.9, -9.32 - 0.32, 0, -1), 8.4); S.block(8.4, 0.5);
   // the tables
   for (const [u, v, du, dv, team, came] of [
     [-13.3, -9.75, -0.1, -1, 1, [[-0.3, 0.8], [0.45, 0.9]]],
