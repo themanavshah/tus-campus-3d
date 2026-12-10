@@ -64,7 +64,9 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     active: false,
     free: false,
     stroll: false, // free mode at walking pace on the ground, after stepping off the path towards a door
-    entering: false,
+    entering: false, // gliding to where the walker stands
+    gliding: 0, // seconds that has gone on for
+    door: null, // the doors being walked to, after stepping off the path
     s: 0,
     heading: 0, // path direction as a camera yaw
     look: 0, // yaw offset from the path while locked
@@ -137,15 +139,15 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     routePoint.y = groundAt(routePoint.x, routePoint.z) + EYE;
     return routePoint;
   }
-  /** Move to a place on the route: glide when the way is clear, cut when a building is in the way. */
-  function arrive(glide = false) {
+  /** Move to a place on the route: glide when the way there from `from` is clear, cut when a building is in the way. */
+  function arrive(from = camera.position) {
     const target = routeEye(st.s);
-    if (!glide && (camera.position.distanceTo(target) > 400 || blocked(camera.position, target))) {
+    if (from.distanceTo(target) > 400 || blocked(from, target)) {
       camera.position.copy(target);
       st.entering = false;
       st.snap = true;
       onCut?.();
-    } else st.entering = true;
+    } else { st.entering = true; st.gliding = 0; }
   }
 
   function label() {
@@ -164,16 +166,18 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     if (force || l !== st.label) { st.label = l; onChange?.(); }
   }
 
-  /** Start on the path, nearest the point `from`. With `glide` the camera eases there (coming out of a building). */
+  /** Start on the path, nearest the point `from`. With `glide` the camera is coming out of a doorway, and `from` is just outside it. */
   function start(from, glide = false) {
     st.active = true;
     lastHop = 0; jumper.reset();
     st.free = false;
+    st.stroll = false;
+    st.door = null;
     if (from) st.s = nearest(from[0], from[1]);
     st.look = 0;
     st.pitch = 0;
     st.heading = yawOf(curve.getTangentAt(st.s / length));
-    arrive(glide);
+    arrive(glide ? new THREE.Vector3(from[0], groundAt(from[0], from[1]) + EYE, from[1]) : undefined);
     line.visible = true;
     notify(true);
   }
@@ -189,6 +193,7 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     st.pitch = 0;
     st.snap = !glide;
     st.entering = glide;
+    st.gliding = 0;
     line.visible = true;
     notify(true);
   }
@@ -281,8 +286,14 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
       const lift = (on('KeyE', 'up') || (!st.stroll && on('Space')) ? 1 : 0) - (on('KeyQ', 'down') ? 1 : 0);
       if (lift) st.stroll = false; // rising or falling: back to flying
       st.yaw = wrap(st.yaw + turn * TURN * dt);
-      // strolling to a door: ease onto the line straight out from its middle, so the walker meets the opening square on
-      if (st.stroll && st.door && fwd > 0 && !turn) {
+      // strolling to a door: ease onto the line straight out from its middle, so the walker meets the opening square on.
+      // Turning away from the doors lets go of them.
+      if (st.door) {
+        const dx = st.door.x - st.pos.x, dz = st.door.z - st.pos.z;
+        const aside = Math.abs(wrap(Math.atan2(-dx, -dz) - st.yaw));
+        if (aside > Math.max(0.6, Math.atan2(st.door.w / 2 + 1, Math.hypot(dx, dz)))) st.door = null;
+      }
+      if (st.stroll && st.door && fwd > 0 && !turn && !drag) {
         const d = st.door, out = -((st.pos.x - d.x) * d.nx + (st.pos.z - d.z) * d.nz);
         const ax = d.x - d.nx * out * 0.5, az = d.z - d.nz * out * 0.5;
         st.yaw = wrap(st.yaw + wrap(Math.atan2(-(ax - st.pos.x), -(az - st.pos.z)) - st.yaw) * (1 - Math.exp(-dt * 3)));
@@ -303,7 +314,9 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
       goal.copy(st.pos);
       yaw = st.yaw;
     }
-    const k = st.snap ? 1 : 1 - Math.exp(-dt * (st.entering ? 3.2 : 12));
+    // a glide starts gently, then catches up, so a walker who is already moving on is not left trailing behind
+    if (st.entering) st.gliding += dt;
+    const k = st.snap ? 1 : 1 - Math.exp(-dt * (st.entering ? 3.2 + 8.8 * THREE.MathUtils.smoothstep(st.gliding, 0.8, 2) : 12));
     st.snap = false;
     camera.position.y -= lastHop; // the hop goes on after the easing, so the jump is exactly its height
     camera.position.lerp(goal, k);
@@ -311,7 +324,7 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     euler.set(st.pitch, yaw, 0);
     want.setFromEuler(euler);
     camera.quaternion.slerp(want, k);
-    if (st.entering && camera.position.distanceTo(goal) < 0.4) st.entering = false;
+    if (st.entering && (st.gliding > 2 || camera.position.distanceTo(goal) < 0.4)) st.entering = false;
     notify(false);
   }
 
@@ -348,6 +361,7 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     get active() { return st.active; },
     get free() { return st.free; },
     get stroll() { return st.stroll; },
+    get gliding() { return st.entering; },
     get label() { return st.label; },
     get progress() { return st.s / length; },
     /** The stops on offer: those whose building is drawn. */

@@ -1600,12 +1600,13 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     st.glide = glide ? 0.7 : 0;
     notify(true);
   }
-  function exit() {
+  /** Stop walking inside. With `keep` it stays drawn, until preview() hides it or shows it through the doors. */
+  function exit({ keep = false } = {}) {
     st.active = false;
     lastHop = 0; jumper.reset();
     keys.clear();
     held.clear();
-    if (group) group.visible = false;
+    if (group) group.visible = keep;
     notify(true);
   }
   /** The lift: stand in front of its doors on another floor. */

@@ -79,6 +79,7 @@ src/
   inside-fit.js        what stands in the rooms
   overlay.js           pins and furniture from a page that embeds the map
   route.js, walk.js    the walk through the campus
+  jump.js              jumping, on the walk and inside
 scripts/
   build-data.mjs       Mappedin map to campus.json
   build-context.mjs    OpenStreetMap extract to context.json

@@ -162,6 +162,7 @@ const labels = new Labels(labelLayer, camera);
 let walk = null;
 const insides = new Map(); // building id -> the walk through its inside
 let insideNow = null; // the one being walked, or walked last
+let leaving = null; // { it, door } while gliding out through a doorway: its inside stays drawn until the camera is through
 const FOV_MAP = 38, FOV_WALK = 64, FOV_INSIDE = 72;
 // buildings drawn in 3D: the three venues always, the others when switched on in the settings
 const STORE = 'campus3d.buildings';
@@ -210,7 +211,7 @@ function apply({ fly = true } = {}) {
   if (pinned && (state.building !== pinned.building || state.floor !== pinned.floor || state.explode)) { overlay.active = null; overlay.onSelect?.(null); }
   for (const [id, shell] of shells) {
     const on = shown.has(id);
-    shell.group.visible = on && !(inside && id === state.building) && !(walkingInside() && id === insideNow.id);
+    shell.group.visible = on && !(inside && id === state.building) && !(walkingInside() && id === insideNow.id) && id !== leaving?.it.id;
     if (shell.site) shell.site.visible = on;
     if (flats.has(id)) flats.get(id).visible = !on;
     shell.solid.off = !on;
@@ -625,6 +626,16 @@ const nearDoor = (reach) => {
   return best;
 };
 let backTo = null; // how the building was entered from the walk through, to go back to it on leaving
+/** Where the camera is from a door: metres out in front of it (indoors is negative), and metres to the side of its middle. */
+const fromDoor = (door) => {
+  const dx = camera.position.x - door.x, dz = camera.position.z - door.z;
+  return { out: -(dx * door.nx + dz * door.nz), off: Math.abs(dx * door.nz - dz * door.nx) };
+};
+/** Whether the camera is at a door, a step or two from going through it. From there it is a glide in or out; from anywhere else, a cut. */
+const atDoor = (door) => {
+  const { out, off } = fromDoor(door);
+  return Math.abs(out) < 3 && off < door.w / 2 + 0.6 && Math.abs(camera.position.y - door.y) < 4.5;
+};
 function startInside(spot, id, doorIndex) {
   const target = id ? { it: insides.get(id), door: insides.get(id)?.entrances[doorIndex || 0] } : enterTarget();
   const it = target?.it;
@@ -636,19 +647,21 @@ function startInside(spot, id, doorIndex) {
   flight = null;
   controls.enabled = false;
   camera.near = 0.08;
-  it.enter({ ...spot, door: target.door?.i || 0, glide: !!backTo });
+  it.enter({ ...spot, door: target.door?.i || 0, glide: !!backTo && !!target.door && atDoor(target.door) });
   apply({ fly: false });
 }
 function stopInside({ fly = true, door = null } = {}) {
   if (!walkingInside()) return;
   door ||= nearDoor(Infinity) || insideNow.entrances[0];
-  insideNow.exit();
+  const glide = fly && !!backTo && !!door && atDoor(door);
+  insideNow.exit({ keep: glide });
+  leaving = glide ? { it: insideNow, door } : null;
   if (fly && backTo && door) {
     // back on the walk, just outside the doors
     const x = door.x - door.nx * 3.2, z = door.z - door.nz * 3.2;
     camera.near = 0.3;
-    if (backTo.free) walk.startFree(x, terrain.heightAt(x, z) + 1.7, z, Math.atan2(door.nx, door.nz), backTo.stroll, true);
-    else walk.start([x, z], true);
+    if (backTo.free) walk.startFree(x, terrain.heightAt(x, z) + 1.7, z, Math.atan2(door.nx, door.nz), backTo.stroll, glide);
+    else walk.start([x, z], glide);
     walkedIn = false;
     apply({ fly: false });
     resize();
@@ -673,8 +686,7 @@ function slideDoors(dt) {
     const { door } = d;
     let want = 0;
     if (walk?.active || (walkingInside() && insideNow.entrances.includes(door))) {
-      const dx = camera.position.x - door.x, dz = camera.position.z - door.z;
-      const off = Math.abs(dx * door.nz - dz * door.nx), out = -(dx * door.nx + dz * door.nz);
+      const { out, off } = fromDoor(door);
       if (Math.abs(camera.position.y - door.y) < 4.5 && off < door.w / 2 + 1.5 && out > -6 && out < 6) want = 1;
     }
     if (d.open === want) continue;
@@ -686,12 +698,18 @@ function slideDoors(dt) {
 /** On the walk, build and show the inside of a building once the walker is close in front of one of its doors. */
 const PREVIEW_REACH = 28; // metres out from a door
 function previewInsides() {
+  if (leaving && !(walk.active && fromDoor(leaving.door).out < 0.2)) { // out through the doorway: back to the outside of the building
+    const { it } = leaving;
+    leaving = null;
+    it.preview(it.previewing = false);
+    apply({ fly: false });
+  }
   for (const it of insides.values()) {
+    if (it === leaving?.it) continue;
     let near = false;
     if (walk?.active && shown.has(it.id)) {
       for (const door of it.entrances) {
-        const dx = camera.position.x - door.x, dz = camera.position.z - door.z;
-        const out = -(dx * door.nx + dz * door.nz), off = Math.abs(dx * door.nz - dz * door.nx);
+        const { out, off } = fromDoor(door);
         if (out > -0.5 && out < PREVIEW_REACH && off < PREVIEW_REACH && Math.abs(camera.position.y - door.y) < 8) { near = true; break; }
       }
     }
@@ -795,13 +813,12 @@ function doorAhead(x, z, yaw) {
 // In free mode, walking up to the main doors goes straight in once they have slid open.
 let walkedIn = false; // not again until the walker has stepped away from the doors
 function walkIn() {
-  if (!walk.active || !walk.free) return;
+  if (!walk.active || !walk.free || walk.gliding) return; // gliding out of a building is not walking up to it
   let near = false;
   for (const it of insides.values()) {
     if (!shown.has(it.id)) continue;
     for (const door of it.entrances) {
-      const dx = camera.position.x - door.x, dz = camera.position.z - door.z;
-      const off = Math.abs(dx * door.nz - dz * door.nx), out = -(dx * door.nx + dz * door.nz);
+      const { out, off } = fromDoor(door);
       if (camera.position.y - door.y > 4.5 || off > door.w / 2 + 0.6 || out < -1 || out > 4.5) continue;
       near = true;
       if (out < 2.2 && walkedIn && doorOpen(door) > 0.9) { startInside(undefined, it.id, door.i); return; }
