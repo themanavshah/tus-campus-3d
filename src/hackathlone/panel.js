@@ -33,7 +33,7 @@ const button = (cls, props, children) => el('button', { type: 'button', class: c
 const rad = THREE.MathUtils.degToRad;
 
 // the rooms the event uses that are open on the campus anyway
-const ALSO = { engineering: ['W00'], main: ['Main Building Foyer', 'Douglas Hyde Theatre', 'Student Canteen'], arena: ['Indoor Athletics Track'] };
+const ALSO = { engineering: ['W00'], main: ['Douglas Hyde Theatre', 'Student Canteen'], arena: ['Indoor Athletics Track'] };
 const used = (id, name) => !!name && !!ROOMS[id] && (name in (ROOMS[id].open || {}) || ALSO[id].includes(name));
 const ROOM_TINT = new THREE.Color('#8fb6ff');
 
@@ -50,6 +50,7 @@ export function paintPlan(building, plan) {
   }
   col.needsUpdate = true;
   for (const l of plan.labels) {
+    if (ROOMS[building.id].zones?.some((z) => z.n === l.text)) { l.kind = 'room'; l.weight += 5000; continue; }
     const name = roomName(building.id, l.space);
     if (!name) continue;
     l.text = name;

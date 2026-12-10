@@ -314,7 +314,7 @@ function distToSeg(x, z, ax, az, bx, bz) {
 
 // ------------------------------------------------------------------ the building
 // extra: what a set-up adds to the building (an event, say), kept in its own folder:
-//   open, names, entranceFit, floors, bareTrack   added to the building's own CONFIG entry
+//   open, names, zones, entranceFit, floors, bareTrack   added to the building's own CONFIG entry
 //   fittings(env, tools)   more kinds of furnishing for the rooms in `open`
 //   sign(door)             hangs a sign of its own by a doorway, in place of the plain plate (when it returns true)
 //   dress(ctx)             anything else that stands or hangs inside, added to the group before it is first drawn
@@ -1549,6 +1549,9 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     const sp = find(F[j].solid, st.x, st.z);
     if (!sp) return '';
     if (sp.role === 'stairs') return 'Stairs';
+    const [u, v] = toUV(st.x, st.z);
+    const zone = cfg.zones?.find(({ j: f, uv: [u0, u1, v0, v1] }) => f === j && u > u0 && u < u1 && v > v0 && v < v1);
+    if (zone) return zone.n;
     if (sp.label) return sp.label;
     if (sp.n) return cfg.names?.[sp.n] || sp.n;
     // in a corridor: the nearest numbered door

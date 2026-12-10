@@ -8,11 +8,17 @@ import { createOutside } from './outside.js';
 import { createPanel, paintPlan, roomName } from './panel.js';
 import { setTime } from './people.js';
 import { PLACES, TOUR } from './places.js';
+import { ROOMS } from './rooms.js';
 
 export async function createHackathlone(ctx) {
   await loadArt();
   // the search box knows the rooms by the names they have for the weekend
   for (const p of ctx.campus.places) p.n = roomName(p.b, p) || p.n;
+  for (const [b, { zones = [] }] of Object.entries(ROOMS)) for (const z of zones) {
+    const id = `hackathlone-${b}-${z.n}`;
+    ctx.campus.buildings.find((q) => q.id === b).floors[z.j].pois.push({ id, n: z.n, at: z.at });
+    ctx.campus.places.push({ n: z.n, s: id, b, f: z.j });
+  }
   const outside = createOutside(ctx);
   const night = createNight({ ...ctx, outside });
   outside.onSign = () => { night.refresh(); ctx.sun.shadow.needsUpdate = true; };

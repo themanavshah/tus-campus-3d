@@ -79,6 +79,7 @@ export function flag(b, name, h = 3.4) {
 export function hung(b, name, w, { both = false, rod = true } = {}) {
   const h = w * piece(name).ratio;
   for (const s of both ? [1, -1] : [1]) b.picture(name, [s * -w / 2, -h, s * 0.02], [s * w / 2, -h, s * 0.02], [s * w / 2, 0, s * 0.02], [s * -w / 2, 0, s * 0.02]);
+  if (!both) b.quad([w / 2, -h, 0], [-w / 2, -h, 0], [-w / 2, 0, 0], [w / 2, 0, 0], C.blue); // its plain back
   if (rod) for (const y of [0, -h]) b.box(0, y - 0.03, 0, w + 0.12, 0.06, 0.06, C.leg);
   return h;
 }
@@ -101,7 +102,11 @@ export function desk(b, w = 1.8, cloth = null, { d = 0.72, h = 0.75 } = {}) {
     b.poster(cloth, 0, h - ch - 0.02, d / 2 + 0.006, ch / piece(cloth).ratio, ch);
   } else {
     b.box(0, h - 0.04, 0, w, 0.04, d, C.top, { bottom: true });
-    for (const s of [-1, 1]) { b.box(s * (w / 2 - 0.12), 0, 0, 0.04, h - 0.04, d * 0.8, C.leg); }
+    for (const s of [-1, 1]) {
+      const x = s * (w / 2 - 0.2), z = d / 2 - 0.12;
+      for (const e of [-1, 1]) b.box(x, 0, e * z, 0.035, h - 0.04, 0.035, C.dark);
+      for (const y of [0.14, h - 0.1]) b.box(x, y, 0, 0.03, 0.03, z * 2, C.dark);
+    }
   }
 }
 export function chair(b, x, z, turn = 0, seat = C.chair) {
@@ -135,6 +140,14 @@ export function clutter(b, w, d, y, seed, n = 4) {
     else b.box(x, y, z, 0.21, 0.006, 0.15, t < 0.85 ? '#ffffff' : '#fff27a');
   }
 }
+/** Name cards on their lanyards, laid out in heaps across a table top `w` by `d`. */
+export function lanyards(b, w, d, y, n, rand) {
+  for (let k = 0; k < n; k++) {
+    const x = (rand() - 0.5) * (w - 0.24), z = (rand() - 0.5) * (d - 0.2), ink = k % 3 ? '#1b1e24' : '#e9ebee';
+    b.box(x, y, z, 0.2, 0.01, 0.018, ink); b.box(x + 0.08, y, z + 0.05, 0.018, 0.012, 0.15, ink);
+    if (k % 2) { b.box(x - 0.03, y + 0.008, z + 0.05, 0.085, 0.006, 0.12, '#14161a'); b.box(x - 0.03, y + 0.014, z + 0.04, 0.07, 0.002, 0.03, C.white); }
+  }
+}
 export function monitor(b, x, y, z, i = 0, back = 1, w = 0.54) {
   const h = w * 0.58, y0 = y + 0.12, [l, r] = back > 0 ? [x - w / 2, x + w / 2] : [x + w / 2, x - w / 2];
   b.box(x, y, z, 0.2, 0.015, 0.16, C.dark); b.box(x, y, z - back * 0.03, 0.04, 0.2, 0.03, C.dark);
@@ -146,9 +159,69 @@ export function roundTable(b, r = 0.62, top = C.pale) {
   b.post(0, 0.7, 0, r, r, 0.04, top, { n: 18 });
   b.post(0, 0, 0, 0.05, 0.05, 0.7, C.leg, { cap: false }); b.post(0, 0, 0, 0.32, 0.28, 0.03, C.leg, { n: 12 });
 }
+/** A long meeting table with rounded ends. */
+export function ovalTable(b, w = 2.4, d = 1.1, top = C.pale) {
+  b.shadow(0, 0, w + 0.1, d + 0.2);
+  const n = 28, round = (q) => Math.sign(q) * Math.abs(q) ** 0.62;
+  const p = (i, y) => { const a = (i / n) * Math.PI * 2; return [(round(Math.sin(a)) * w) / 2, y, (round(Math.cos(a)) * d) / 2]; };
+  for (let i = 0; i < n; i++) { b.tri([0, 0.74, 0], p(i, 0.74), p(i + 1, 0.74), top); b.quad(p(i, 0.7), p(i + 1, 0.7), p(i + 1, 0.74), p(i, 0.74), '#c9a878'); }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.beam([sx * w * 0.34, 0, sz * d * 0.34], [sx * w * 0.3, 0.7, sz * d * 0.28], 0.05, C.steel);
+}
 export function beanbag(b, x, z, hex) {
   b.shadow(x, z, 0.95, 0.95);
   b.post(x, 0, z, 0.36, 0.46, 0.2, hex, { n: 10, cap: false }); b.post(x, 0.2, z, 0.46, 0.2, 0.3, hex, { n: 10 });
+}
+
+// ------------------------------------------------------------------ what stands at the two desks
+/** Low felt boards, hinged in two, with a picture on the front and one on the back. */
+export function displayBoards(b, front, back) {
+  const w = 1.4, h = 1.22, y = 0.06, felt = '#1c4a9c', teal = '#17596b', t = 0.6, c = Math.cos(t), s = Math.sin(t);
+  b.shadow(0.4, 0.2, w * 1.8, 1);
+  b.box(0, y, 0, w, h, 0.04, teal);
+  const ex = w / 2 + 0.95 * c, ez = 0.95 * s;
+  b.quad([w / 2, y, 0], [ex, y, ez], [ex, y + h, ez], [w / 2, y + h, 0], felt);
+  for (const [x, z] of [[-w / 2, 0], [w / 2, 0], [ex, ez]]) b.box(x, 0, z, 0.05, y + h, 0.05, C.leg);
+  const fw = 1.24; b.poster(front, 0, y + h - fw * piece(front).ratio - 0.1, 0.03, fw);
+  const bw = 0.6, bh = bw * piece(back).ratio, y0 = y + h - bh - 0.12;
+  b.picture(back, [bw / 2, y0, -0.03], [-bw / 2, y0, -0.03], [-bw / 2, y0 + bh, -0.03], [bw / 2, y0 + bh, -0.03]);
+}
+/** One side of a timber office built out from a wall: panels, a brass strip, a row of frosted windows. `sign`: a black plate over them; `door`: a door in it. */
+export function kiosk(b, w, { sign = false, door = false, bays = Math.max(1, Math.round(w / 0.8)) } = {}) {
+  const timber = '#8f4f2b', dark = '#743d20', light = '#a8643a';
+  b.box(0, 0, 0.06, w, 2.8, 0.12, timber);
+  b.box(0, 0, 0.07, w, 0.12, 0.16, '#33201a');
+  b.box(0, 2.18, 0.09, w + 0.04, 0.1, 0.22, dark); b.box(0, 2.7, 0.09, w + 0.04, 0.1, 0.24, dark);
+  const step = w / bays;
+  for (let i = 0; i < bays; i++) {
+    const x = (i + 0.5) * step - w / 2;
+    if (door && i === bays - 1) { b.box(x, 0.02, 0.125, step * 0.8, 2.1, 0.03, dark); b.box(x - step * 0.3, 1.0, 0.16, 0.03, 0.16, 0.04, '#c9a14a'); continue; }
+    b.box(x, 0.2, 0.125, step * 0.82, 0.72, 0.03, light);
+    b.box(x, 1.06, 0.125, step * 0.9, 1.06, 0.03, dark);
+    for (const k of [-1, 1]) b.quad([x + (k * step) / 4.6 - step * 0.19, 1.12, 0.142], [x + (k * step) / 4.6 + step * 0.19, 1.12, 0.142], [x + (k * step) / 4.6 + step * 0.19, 2.06, 0.142], [x + (k * step) / 4.6 - step * 0.19, 2.06, 0.142], '#a9ada0');
+  }
+  b.box(0, 0.98, 0.13, w, 0.05, 0.04, '#c9a14a');
+  if (sign) {
+    const x = -w * 0.24;
+    b.box(x, 2.34, 0.13, 1.36, 0.28, 0.04, C.ink);
+    for (const i of [0, 1, 2]) b.box(x - 0.55, 2.41 + i * 0.05, 0.152, 0.13, 0.025, 0.004, '#b49a5e');
+    b.box(x + 0.1, 2.52, 0.152, 0.92, 0.035, 0.004, '#e9e6dc'); b.box(x + 0.02, 2.43, 0.152, 0.76, 0.03, 0.004, '#b49a5e');
+  }
+}
+/** A bank of lockers, `w` long. */
+export function lockers(b, w, h = 1.8) {
+  b.shadow(0, 0, w + 0.1, 0.6);
+  b.box(0, 0, 0, w, h, 0.45, '#e6dcc0', { top: '#d8cdaf' });
+  const n = Math.round(w / 0.3);
+  for (let i = 1; i < n; i++) b.box(-w / 2 + (i * w) / n, 0.06, 0.226, 0.012, h - 0.1, 0.004, '#a89d80');
+  for (let r = 1; r < 4; r++) b.box(0, (r * h) / 4, 0.226, w - 0.06, 0.012, 0.004, '#a89d80');
+}
+/** A vending machine. */
+export function vending(b) {
+  b.shadow(0, 0, 1.1, 0.95);
+  b.box(0, 0, 0, 0.95, 1.85, 0.82, C.dark);
+  b.quad([-0.4, 0.62, 0.415], [0.2, 0.62, 0.415], [0.2, 1.7, 0.415], [-0.4, 1.7, 0.415], '#e8eef6');
+  for (let r = 0; r < 5; r++) for (let i = 0; i < 5; i++) b.box(-0.34 + i * 0.12, 0.66 + r * 0.21, 0.418, 0.07, 0.13, 0.006, ['#d9332b', '#2f6bd1', '#f2c531', '#3d8f5f', '#f08a3c'][(r * 2 + i) % 5]);
+  b.box(0.32, 1.05, 0.415, 0.14, 0.3, 0.02, '#5b6472'); b.box(-0.1, 0.2, 0.415, 0.6, 0.2, 0.02, '#0d1119');
 }
 
 // ------------------------------------------------------------------ food, beds and the labs
@@ -159,9 +232,14 @@ export function coffee(b, w = 2.2) {
   for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) b.post(w * 0.06 + i * 0.11, 0.75, -0.1 + k * 0.12, 0.034, 0.04, 0.3 - k * 0.16, CUPS[(i + k) % 5], { n: 7 });
   b.box(w * 0.36, 0.75, -0.02, 0.36, 0.06, 0.28, C.pale); for (let i = 0; i < 5; i++) b.ball(w * 0.36 - 0.12 + (i % 3) * 0.12, 0.84, -0.07 + Math.floor(i / 3) * 0.12, 0.055, '#c98a4a', { n: 6, m: 4 });
 }
-export function pizzas(b, w = 1.8) {
+/** Pizza boxes in stacks on a folding table; `high`: about how many to a stack. */
+export function pizzas(b, w = 1.8, high = 4) {
   desk(b, w);
-  for (let s = 0; s < 3; s++) for (let k = 0; k < 3 + (s % 2) * 2; k++) b.box(-w * 0.32 + s * 0.56, 0.75 + k * 0.045, 0.01 * ((k * 7) % 3), 0.42, 0.042, 0.42, k % 2 ? '#d8b98c' : '#e2c79d');
+  const n = Math.floor((w - 0.1) / 0.46);
+  for (let s = 0; s < n; s++) {
+    const k = Math.max(1, Math.round(high * (0.55 + rnd(s * 7 + w * 13 + high) * 0.7)));
+    for (let i = 0; i < k; i++) b.box((s - (n - 1) / 2) * 0.46 + (rnd(i * 5 + s) - 0.5) * 0.03, 0.75 + i * 0.05, (rnd(i * 3 + s * 11) - 0.5) * 0.04, 0.4, 0.047, 0.4, i % 2 ? '#f4c21b' : '#eab308', { top: '#d8402c' });
+  }
 }
 export function fridge(b) { b.shadow(0, 0, 0.8, 0.8); b.box(0, 0, 0, 0.68, 1.85, 0.66, '#eef1f4'); b.box(0.27, 0.95, 0.35, 0.03, 0.5, 0.03, C.grey); b.box(0, 1.18, 0.333, 0.66, 0.012, 0.01, C.grey); }
 /** A camp bed; with someone asleep in it, or the bag laid out ready. */
@@ -244,14 +322,15 @@ export function truck(b) {
   b.quad([-L / 2 + 0.065, 1.35, -0.95], [-L / 2 + 0.065, 1.35, 0.95], [-L / 2 + 0.065, 2.3, 0.95], [-L / 2 + 0.065, 2.3, -0.95], '#20303f');
   for (const s of [1, -1]) b.quad([-L / 2 + 0.3, 1.5, s * 1.13], [-L / 2 + 1.5, 1.5, s * 1.13], [-L / 2 + 1.5, 2.3, s * 1.13], [-L / 2 + 0.3, 2.3, s * 1.13], '#20303f');
   for (const x of [-L / 2 + 1.0, 1.6, 2.7]) for (const s of [-1, 1]) { b.box(x, 0.02, s * 0.98, 0.9, 0.9, 0.3, '#15181d'); b.box(x, 0.3, s * 1.14, 0.36, 0.36, 0.02, C.steel); }
-  b.poster('truck', 0.2, 2.82, 1.185, 2.5, 0.58);
+  b.poster('truck', 1.98, 2.25, 1.185, 2.1);
   // the hatch: a lit kitchen, a counter and the flap held up over it
-  b.quad([-0.9, 1.6, 1.182], [2.6, 1.6, 1.182], [2.6, 2.7, 1.182], [-0.9, 2.7, 1.182], '#ffedc4');
-  b.box(0.85, 2.05, 1.1, 3.3, 0.05, 0.16, C.steel); for (let i = 0; i < 5; i++) b.post(-0.5 + i * 0.65, 1.62, 1.22, 0.06, 0.06, 0.2, CUPS[i], { n: 6 });
-  b.box(0.85, 1.5, 1.36, 3.6, 0.06, 0.42, C.steel, { bottom: true });
-  b.quad([-0.95, 2.72, 1.19], [2.65, 2.72, 1.19], [2.65, 3.0, 2.3], [-0.95, 3.0, 2.3], '#8a1f2f');
-  b.quad([2.65, 2.74, 1.19], [-0.95, 2.74, 1.19], [-0.95, 3.02, 2.3], [2.65, 3.02, 2.3], '#c9ced8');
-  for (const x of [-0.9, 2.6]) b.beam([x, 1.7, 1.2], [x, 2.98, 2.26], 0.05, C.steel);
+  const [l, r] = [-1.35, 0.75], m = (l + r) / 2;
+  b.quad([l, 1.6, 1.182], [r, 1.6, 1.182], [r, 2.75, 1.182], [l, 2.75, 1.182], '#ffedc4');
+  b.box(m, 2.1, 1.1, r - l - 0.1, 0.05, 0.16, C.steel); for (let i = 0; i < 3; i++) b.post(l + 0.5 + i * 0.6, 1.62, 1.22, 0.06, 0.06, 0.2, CUPS[i], { n: 6 });
+  b.box(m, 1.5, 1.36, r - l + 0.2, 0.06, 0.42, C.steel, { bottom: true });
+  b.quad([l - 0.05, 2.78, 1.19], [r + 0.05, 2.78, 1.19], [r + 0.05, 3.1, 2.1], [l - 0.05, 3.1, 2.1], '#dfe4ee');
+  b.quad([r + 0.05, 2.8, 1.19], [l - 0.05, 2.8, 1.19], [l - 0.05, 3.12, 2.1], [r + 0.05, 3.12, 2.1], navy);
+  for (const x of [l, r]) b.beam([x, 2.0, 1.2], [x, 3.06, 2.0], 0.05, C.steel);
 }
 /** A castle gate over the way in: two towers and the name between them. */
 export function arch(b, span = 6.4) {

@@ -29,8 +29,8 @@ The `HackAthlone` branch sets the campus up for the weekend.
 
 | | |
 | --- | --- |
-| ![The campus at night, with the HackAthlone logo drawn in lights over the pitches](docs/hackathlone-night.jpg) | ![The registration desk in the Main Building foyer](docs/hackathlone-registration.jpg) |
-| The campus at night | Registration in the Main Building foyer |
+| ![The campus at night, with the HackAthlone logo drawn in lights over the pitches](docs/hackathlone-night.jpg) | ![Registration in the front hall of the Main Building](docs/hackathlone-registration.jpg) |
+| The campus at night | Registration by the Douglas Hyde Theatre |
 | ![Teams at work in Atrium U](docs/hackathlone-atrium.jpg) | ![The rocket and the logo on the front lawn](docs/hackathlone-lawn.jpg) |
 | Teams at work in Atrium U | The front lawn |
 

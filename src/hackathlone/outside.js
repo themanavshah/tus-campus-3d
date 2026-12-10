@@ -98,17 +98,19 @@ export function createOutside({ scene, terrain }) {
 
   // ------------------------------------------------------------------ the Main Building
   for (const u of [14, 46]) onFacade('main', 'wide', -8 + 0.9423 * u - 0.3348 * 0.08, 86.4 + 0.3348 * u + 0.9423 * 0.08, -0.3348, 0.9423, 4.86, 8.2);
+  // the front doors, with registration just inside them
   at(-20.6, 91.4, -0.25, 0.97); P.rollup(b, 'roll-registration');
+  at(-22.6, 91.2, -0.33, 0.94); P.flag(b, 'flag-blue', 4.2);
+  line(-15.3, 91.6, -0.3348, 0.9423, 4);
+  someone(-21.4, 95, 0.6, 0.8, { wear: 'team', point: true });
   chat(-25.4, 95.2, 3); chat(-40.4, 92.4, 2); chat(-49.2, 91.6, 3);
-  // the court: registration is through the doors under the canopy
+  // the court on the east side
   onFacade('main', 'wide', 61.64, 74, 0.94, 0.34, 4.1, 6);
   for (const [x, z, name] of [[80.6, 59.9, 'flag-blue'], [80.4, 67.4, 'flag-white'], [65.2, 71.4, 'flag-white'], [63.6, 76.4, 'flag-blue']]) { at(x, z, 0.8, -0.6); P.flag(b, name, 4.2); }
   at(73.3, 81.2, -0.943, -0.333); P.backdrop(b, 4); near(-0.5, 1.2, 0.2); near(0.35, 1.25, -0.15);
-  at(66.2, 79.2, 0.55, -0.83); P.rollup(b, 'roll-registration');
+  at(66.2, 79.2, 0.55, -0.83); P.rollup(b, 'roll-hosts');
   at(69.7, 60.2, 0.4, 0.92); gazebo('cloth-volunteers', 2);
-  line(60.4, 82.4, 0.9423, 0.3348, 7);
   chat(79.6, 69.4, 3); chat(66.8, 66.6, 4); chat(72.4, 57.6, 3);
-  someone(70.2, 85.8, -0.4, -0.9, { wear: 'team', point: true });
   festoon([[63.3, 5, 69.6], pole(74.4, 62.2), [66.6, 5, 53.6]], 0.8);
 
   // ------------------------------------------------------------------ the Engineering Building
@@ -119,10 +121,13 @@ export function createOutside({ scene, terrain }) {
   at(-91.6, -107.3, 1, 0); P.flag(b, 'flag-white', 4.2);
   at(-85.3, -60.9, 1, 0.1); P.direction(b, 'dir-engineering-right', 1.15);
   at(-92.3, -117.4, 1, -0.03); P.backdrop(b, 4.2);
-  at(-88.6, -127.2, -1, 0.03); P.truck(b);
-  { const [x, y, z] = b.at(0.85, 2.3, 1.6); lamps.push({ x, y, z, size: 3, pool: 6, hex: '#ffcf8a' }); }
-  for (const [x, o] of [[0.1, {}], [1.4, {}]]) near(x, 0.3, 0, { wear: 'warm', ...o }).y += 0.78;
-  for (let i = 0; i < 6; i++) near(0.4 - i * 0.9, 2.35 + (i > 1 ? 0.5 : 0) + Math.sin(i * 2) * 0.15, i < 1 ? Math.PI : 1.5, {});
+  // the food truck across the north end of the path, and its queue back down the path
+  at(-91.7, -169.6, 0, 1); P.truck(b);
+  { const [x, y, z] = b.at(-0.3, 2.3, 1.6); lamps.push({ x, y, z, size: 3, pool: 6, hex: '#ffcf8a' }); }
+  for (const x of [-0.9, 0.2]) near(x, 0.3, 0, { wear: 'warm' }).y += 0.78;
+  for (let i = 0; i < 11; i++) near(-1.2 + (i % 6) * 0.75 + crowd.rand() * 0.25, 2.3 + Math.floor(i / 6) * 0.85 + crowd.rand() * 0.2, Math.PI + (crowd.rand() - 0.5) * 0.5, { pack: crowd.rand() < 0.5 });
+  line(-89.4, -164.2, 0.03, 1, 17);
+  chat(-93.2, -158.4, 3); chat(-92.6, -149.6, 2);
   chat(-91.4, -133.8, 3); chat(-90.6, -140.5, 2); chat(-91.2, -94.2, 2); chat(-90.8, -78.2, 3);
   festoon([[-91.6, 10.1, -76], pole(-86.4, -84.6, 4.6), [-92.2, 10.3, -92.6], pole(-86.1, -99, 4.6), [-92.6, 10.3, -107.6], pole(-86.5, -116, 4.6), [-93.2, 10.3, -123]], 0.8);
 

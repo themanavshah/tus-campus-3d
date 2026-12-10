@@ -1,5 +1,7 @@
 // Which rooms HackAthlone uses, what each is for and how it is furnished.
 // `open` adds to the rooms that can already be walked into (src/inside.js).
+// `zones`: places with no room of their own on the map: the part of floor `j` from u0 to u1 and v0 to v1
+// in the building's axes, and the middle of it on the map.
 
 // from the 2026 venue map
 const WORK = ['U103', 'V103', 'V105', 'Z104', 'Z105', 'Y207'];
@@ -11,29 +13,30 @@ const named = (list, what) => Object.fromEntries(list.map((n) => [n, `${what} ${
 
 const FLOORS = {
   teams: '#cfc8bb', computers: '#5f7193', benches: '#c6ccd1', makers: '#c6ccd1', machines: '#aeb5bd',
-  mentors: '#6b7f9f', pantry: '#ded2bd', beds: '#4a5872', games: '#39455f', control: '#ece8de', registration: '#ece8de', arenaDesk: '#ece8de', lobby: '#6b7f9f',
+  mentors: '#6b7f9f', pantry: '#ded2bd', beds: '#4a5872', games: '#39455f', pizza: '#ece8de', arenaDesk: '#ece8de', lobby: '#6b7f9f',
 };
 
 export const ROOMS = {
   engineering: {
-    entranceFit: 'control',
+    entranceFit: 'pizza',
     floors: FLOORS,
     open: {
       ...all(WORK, 'teams'), ...all(COMPUTERS, 'computers'), ...all(BENCHES, 'benches'), ...all(SLEEP, 'beds'),
       U104: 'makers', W106: 'machines', W108: 'machines', X203: 'mentors', W205: 'pantry', X207: 'games', V300: 'lobby',
     },
     tags: [{ j: 2, uv: [84, 15], n: 'Lobby', fit: 'lobby', open: true }], // the way to Y305 and Y306, unnamed on the map
+    zones: [{ j: 0, uv: [50.9, 57.8, 0, 11], at: [-96.9, -111.6], n: 'Control Desk' }],
     names: {
       ...named(WORK, 'Workspace'), ...named(COMPUTERS, 'Computer Lab'), ...named(SLEEP, 'Sleeping Area'),
       U104: 'Makerspace U104', U105: 'CAD Lab U105', V206: 'Electronics Lab V206', V207: 'Electronics Lab V207', W207: 'Soldering Lab W207',
-      W106: 'CNC Workshop W106', W108: 'Mechanical Workshop W108', X203: 'Mentor Room X203', W205: 'Pantry W205', X207: 'Game Dev Lab X207', W00: 'Control Desk',
+      W106: 'CNC Workshop W106', W108: 'Mechanical Workshop W108', X203: 'Mentor Room X203', W205: 'Pantry W205', X207: 'Game Dev Lab X207',
     },
   },
   main: {
-    entranceFit: 'registration',
     floors: FLOORS,
     open: { C1164: 'hall' },
-    names: { 'Main Building Foyer': 'Registration Check-in', C1164: 'Earl of Ross' },
+    zones: [{ j: 0, uv: [-16.2, -5.1, -15.2, -4.2], at: [-15.8, 73.9], n: 'Registration Check-in' }],
+    names: { C1164: 'Earl of Ross' },
   },
   arena: {
     floors: FLOORS,

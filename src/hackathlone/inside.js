@@ -254,7 +254,7 @@ function kinds(S) {
       b.move(x, Fj.y, z, b.yaw);
       P.desk(b, 1.8, cloth);
       P.laptop(b, i % 2 ? -0.5 : 0.5, 0.75, -0.1, i, -1);
-      if (lanyards) for (let k = 0; k < 14; k++) { const lx = (S.rand() - 0.5) * 1.2, lz = (S.rand() - 0.2) * 0.4; b.box(lx, 0.75, lz, 0.2, 0.008, 0.016, '#22252c'); b.box(lx + 0.05, 0.756, lz + 0.05, 0.085, 0.006, 0.11, '#ffffff'); b.box(lx + 0.05, 0.763, lz + 0.03, 0.085, 0.002, 0.04, C.blue); }
+      if (lanyards) P.lanyards(b, 1.5, 0.6, 0.75, 14, () => S.rand());
       else P.clutter(b, 1.5, 0.4, 0.75, S.n++, 5);
       P.chair(b, i % 2 ? -0.5 : 0.5, -0.72, 0, '#d9b25e');
       S.near(i % 2 ? -0.5 : 0.5, -0.66, 0, { pose: 'sit', wear: 'team' });
@@ -269,33 +269,38 @@ function kinds(S) {
   S.desks = desks;
   S.team = team;
 
-  // the Entrance Hall of the Engineering Building
-  fit.control = (sp, Fj) => {
-    const { u0, u1, v1 } = sp.uv;
-    const u = 44.3;
-    desks(Fj, u, v1 - 2.35, 0, -1, { cloth: 'cloth-control', n: 2 });
-    S.near(-0.45, 1.15, Math.PI, { pack: true }); S.near(0.55, 1.05, Math.PI + 0.2, {}); S.near(1.75, 1.4, Math.PI - 0.5, { wear: 'team' });
-    P.easel(S.put(Fj, u - 3.5, v1 - 1.9, 0.5, -1), 'map', 1.35, 0.8); S.block(1.2, 0.6);
-    P.standee(S.put(Fj, u + 3.6, v1 - 0.75, 0, -1)); S.block(0.95, 0.5);
-    P.coffee(S.put(Fj, u0 + 0.6, 2.1, 1, 0)); S.block(2.2, 0.8);
-    S.near(0.3, 0.95, Math.PI, {}); S.near(-0.6, 1.05, Math.PI + 0.3, {});
-    P.board(S.put(Fj, u1 - 0.4, 0.95, -1, 0.1), 'board-2', 1.4); S.block(1.4, 0.4);
-    P.rollup(S.put(Fj, 48.9, 0.75, -0.35, 1), 'roll-hosts'); S.block(0.9, 0.3);
-    P.rollup(S.put(Fj, 42.2, 0.75, 0.35, 1), 'roll-control'); S.block(0.9, 0.3);
+  // the lobby inside the doors of the Engineering Building: pizza in the evenings
+  fit.pizza = (sp, Fj) => {
+    const u = sp.uv.u0 + 1.45;
+    P.vending(S.put(Fj, sp.uv.u0 + 0.55, 1.2, 1, 0)); S.block(1, 0.85);
+    for (const v of [2.75, 4.6]) {
+      P.pizzas(S.put(Fj, u, v, 1, 0), 1.8, 9); S.block(1.8, 0.75);
+      for (const x of v < 4 ? [-0.4, 0.5] : [0.1]) S.near(x, -0.75, 0, { wear: 'team' });
+    }
+    for (const [x, z, t] of [[-0.6, 0.85, 3.1], [0.35, 0.95, 3.3], [-1.6, 1.3, 2.6], [-0.2, 1.9, 3.0]]) S.near(x, z, t, { pack: S.rand() < 0.4 });
+    for (let i = 0; i < 5; i++) S.person(Fj, 44.3 + i * 1.1, 4.4 + Math.sin(i * 1.7) * 0.25, -1, 0.1, { pack: S.rand() < 0.4 });
+    S.put(Fj, 48.9, 1.15, 0, 1); P.roundTable(b, 0.5); S.block(1, 1);
+    [[0, 0.8, 2], [0.8, 0, 3], [-0.8, 0, 1]].forEach(([x, z, t]) => { P.chair(b, x, z, t, C.wood); });
+    S.near(-0.8, 0, Math.PI / 2, { pose: 'sit' }); S.near(0.8, 0, -Math.PI / 2, { pose: 'sit' });
   };
-  // the foyer of the Main Building
-  fit.registration = (sp, Fj) => {
-    desks(Fj, 48.95, -25.3, 1, 0, { cloth: 'cloth-registration', n: 3, back: 1.62, lanyards: true, wide: 4.4 });
-    for (const [x, z, t] of [[-1.8, 1.05, 0], [0.1, 1.0, 0.1], [1.75, 1.1, -0.1]]) S.near(x, z, Math.PI + t, { pack: true });
-    S.near(2.6, 0.2, -0.6, { wear: 'team', point: true });
-    // the queue back towards the doors, between two ropes
-    for (let i = 0; i < 6; i++) S.person(Fj, 52.3 + i * 1.05, -25.9 + Math.sin(i * 2.1) * 0.16, -1, 0, { pack: S.rand() < 0.6 });
-    S.person(Fj, 55.2, -27.7, -0.4, 1, { wear: 'team' });
-    S.put(Fj, 53, -25.9, -1, 0);
-    for (let i = 0; i < 4; i++) { b.post(0.95, 0, -i * 1.9, 0.16, 0.14, 0.03, C.ink); b.post(0.95, 0, -i * 1.9, 0.025, 0.025, 0.98, C.steel, { n: 6 }); if (i < 3) b.box(0.95, 0.86, -i * 1.9 - 0.95, 0.015, 0.06, 1.9, C.blue); }
-    P.rollup(S.put(Fj, 53.4, -28.4, 1, 0.45), 'roll-registration'); S.block(0.9, 0.3);
-    P.rollup(S.put(Fj, 53.3, -23.1, 1, -0.4), 'roll-hosts'); S.block(0.9, 0.3);
-    P.direction(S.put(Fj, 47.6, -20.2, 0.6, -1), 'dir-engineering-left'); S.block(1, 0.3);
+  /** The canteen: its tables keep clear of registration, and food is served from the counter. */
+  fit.tables = (sp, Fj, doors) => {
+    if (sp.k === 'room') { servery(Fj); return; }
+    const big = sp.a > 500;
+    for (const [u, v] of tools.grid(sp, Fj, doors, { pu: big ? 4.2 : 3.4, pv: big ? 4.0 : 3.3, hu: 0.8, hv: 0.92, m: big ? 0.9 : 0.5, door: big ? 3.2 : 2.3 })) if (!(big && u > -17.5 && u < -4 && v > -15.2)) tools.table(Fj, u, v);
+  };
+  /** The counter along the kitchen wall, its staff, and the queue along it and out of the door. */
+  const servery = (Fj) => {
+    for (const [u, v] of [[1.6, -35.3], [4.6, -35.3], [7.6, -35.3], [11.8, -34], [14.8, -34]]) {
+      S.put(Fj, u, v, 0, 1);
+      b.box(0, 0, 0, 3, 0.92, 0.8, '#f1efe9', { top: '#3a3f47' }); b.box(0, 0.92, -0.05, 2.8, 0.04, 0.6, C.steel);
+      b.box(0, 1.32, 0.2, 2.9, 0.03, 0.5, '#cfe3ea'); for (const x of [-1.4, 0, 1.4]) b.box(x, 0.92, 0.36, 0.03, 0.42, 0.03, C.steel);
+      for (let i = 0; i < 5; i++) b.box(-1.1 + i * 0.55, 0.96, -0.05, 0.44, 0.03, 0.4, ['#d9a441', '#b5632e', '#7d9a4c', '#e3c27a', '#c9543a'][(S.n + i) % 5]);
+      S.n++; S.block(3, 0.8);
+      if (u !== 4.6) S.near(0.2, -0.75, 0, { wear: '#f4f4f2' });
+    }
+    for (let i = 0; i < 9; i++) S.person(Fj, 0.8 + i * 0.95, -34.15 + Math.sin(i * 2.3) * 0.12, S.rand() < 0.5 ? -1 : -0.2, S.rand() < 0.5 ? -0.2 : -1, {});
+    for (const [u, v, du, dv] of [[9.6, -33.2, -0.8, -0.5], [10.1, -32.2, -0.4, -1], [10.5, -31.2, -0.3, -1], [10.8, -30.1, -0.3, -1], [11.2, -28.6, -0.4, -1], [11.9, -27.7, -0.7, -0.7], [12.8, -27.2, -1, -0.4], [13.8, -27, -1, -0.1], [14.8, -27.1, -1, 0]]) S.person(Fj, u, v, du, dv, { pack: S.rand() < 0.3 });
   };
   // the foyer of the Arena
   fit.arenaDesk = (sp, Fj, doors) => {
@@ -377,11 +382,12 @@ function engineering(S, ctx) {
   let n = 0;
   for (const [u, v] of spots) if (n < 14 && S.hang(ctx, F[0], u, v, `challenge-${n + 1}`, 0.98, 1.6)) n++;
   for (const [u, v, name, w, y] of [
-    [50.4, 1.4, 'welcome', 0.72, 1.6], [39.3, 4.6, 'schedule', 0.72, 1.6], [39.3, 0.6, 'help', 0.62, 1.6],
-    [51.6, 6.6, 'map', 1.5, 1.7], [51.6, 8.6, 'schedule', 0.84, 1.65], [51.6, 10.2, 'mentors', 0.84, 1.65], [57.1, 1.6, 'prizes', 0.84, 1.65], [57.1, 10.2, 'challenges', 0.84, 1.65],
+    [50.4, 1.1, 'welcome', 0.72, 1.6],
+    [51.6, 7.2, 'schedule', 0.84, 1.65], [51.6, 8.6, 'help', 0.84, 1.65], [57.1, 6.6, 'prizes', 0.7, 1.65], [57.1, 10.2, 'challenges', 0.84, 1.65],
     [43.6, 21.5, 'map', 1.3, 1.65], [86.4, 21.4, 'schedule', 0.8, 1.6], [13.1, 18.4, 'schedule', 0.8, 1.6], [95.6, 17, 'help', 0.8, 1.6], [13.1, 8, 'challenges', 0.9, 1.65], [89.8, 5, 'mentors', 0.9, 1.65],
   ]) S.hang(ctx, F[0], u, v, name, w, y);
-  // last year's weekend in photos, up the side of the open atrium
+  controlDesk(S, F);
+  // the 2026 weekend in photos, up the side of the open atrium
   for (let i = 0; i < 12; i++) S.hang(ctx, F[0], 57.1, 12.2 + (i % 6) * 1.42, `photo-${i + 1}`, 1.3, i < 6 ? 2.15 : 1.22);
 
   // banners in the atria: along the gallery rails, and dropped from the floor above
@@ -389,14 +395,39 @@ function engineering(S, ctx) {
     if (vd.type !== 'atrium') continue;
     const { u0, u1, v0, v1 } = vd.uv;
     if (v1 - v0 < 8 || u1 - u0 > 8) continue;
-    if (Fj.j === 1) { S.put(F[1], (u0 + u1) / 2, v1 - 0.12, 0, -1, 1.1); P.hung(b, 'wide', Math.min(4.2, u1 - u0 - 0.2), { rod: false }); S.put(F[1], (u0 + u1) / 2, v0 + 0.12, 0, 1, 1.1); P.hung(b, 'wide', Math.min(4.2, u1 - u0 - 0.2), { rod: false }); }
+    // (the middle atrium's stairs come up at its far end)
+    if (Fj.j === 1) for (const [v, d] of u0 > 50 && u1 < 60 ? [[v0 + 0.12, 1]] : [[v1 - 0.12, -1], [v0 + 0.12, 1]]) { S.put(F[1], (u0 + u1) / 2, v, 0, d, 1.1); P.hung(b, 'wide', Math.min(4.2, u1 - u0 - 0.2), { rod: false }); }
     else for (const [u, d, name] of [[u0 + 0.14, 1, 'facade-blue'], [u1 - 0.14, -1, 'facade-white']]) { S.put(Fj, u, v0 + (v1 - v0) * 0.3, d, 0, 0.9); P.hung(b, name, 1.5); }
   }
   // people about the place
   for (const [j, u, v, du, dv, o] of [
-    [0, 52.6, 4.6, 1, -0.3, { wear: 'team' }], [0, 53.6, 4.3, -1, 0.2, {}], [0, 46, 22, 1, 0, { pack: true }], [0, 47.1, 22.4, -1, -0.2, {}], [0, 64.9, 22.4, 0.1, 1, {}], [0, 65.8, 22.3, -0.2, 1, {}],
+    [0, 46, 22, 1, 0, { pack: true }], [0, 47.1, 22.4, -1, -0.2, {}], [0, 64.9, 22.4, 0.1, 1, {}], [0, 65.8, 22.3, -0.2, 1, {}],
     [0, 33.5, 22, 1, 0, { pack: true }], [0, 80, 22.3, -1, 0, {}], [0, 80.6, 21.6, -1, 0.1, {}], [1, 52, 22.4, -1, 0, {}], [1, 60, 22.1, 1, 0, {}], [1, 73.5, 30.2, -1, 0.2, { wear: 'team' }], [1, 73.2, 33, 0, 1, {}], [1, 54, 8.5, 0.2, 1, {}],
   ]) if (ctx.find(F[j].solid, ...ctx.toXZ(u, v))) S.person(F[j], u, v, du, dv, o);
+}
+
+/** The Control Desk: at the front of the open atrium, the glass behind it and the lobby doors on its right. */
+function controlDesk(S, F) {
+  const Fj = F[0], b = S.art;
+  P.backdrop(S.put(Fj, 55.1, 0.95, -0.1, 1), 3.6); S.block(3.6, 0.5);
+  P.flag(S.put(Fj, 57.2, 0.75, -0.2, 1), 'flag-blue', 3);
+  P.rollup(S.put(Fj, 52.5, 0.8, 0.1, 1), 'roll-hosts'); S.block(0.9, 0.3);
+  P.rollup(S.put(Fj, 51.5, 1.5, 0.75, 0.66), 'roll-control'); S.block(0.9, 0.3);
+  S.put(Fj, 55.4, 3.1, 0.08, 1);
+  P.ovalTable(b, 2.5, 1.15); S.block(2.5, 1.15);
+  P.laptop(b, -0.35, 0.74, -0.2, 1, -1); P.laptop(b, 0.6, 0.74, -0.16, 2, -1); P.clutter(b, 2.1, 0.6, 0.74, 41, 12);
+  // the team on the backdrop's side, and people who have come to ask
+  for (const [x, z, t, who] of [[-0.35, -0.85, 0, 'team'], [0.65, -0.85, 0, 'team'], [1.5, 0.05, 3, 'team'], [0.2, 0.9, 2, 'mix']]) { P.chair(b, x, z, t, C.wood); S.near(x, z + (t === 0 ? 0.05 : 0), (t * Math.PI) / 2, { pose: 'sit', wear: who }); }
+  P.chair(b, -0.8, 0.95, 2, C.wood);
+  S.near(-1.75, 0.75, 2.2, { pack: true }); S.near(1.5, 1.3, Math.PI + 0.5, {}); S.near(-1.9, -0.4, Math.PI / 2, { wear: 'team' });
+  // the venue map, and the mentors on the back of it
+  P.displayBoards(S.put(Fj, 53.5, 5.0, 0.15, 1), 'map', 'mentors'); S.block(1.5, 0.3);
+  S.near(-1.15, 0.95, 2.2, {}); S.near(1.15, 1.35, Math.PI + 0.75, { pack: true });
+  // the coffee, by the stairs
+  P.coffee(S.put(Fj, 51.75, 16.2, 1, 0)); S.block(2.2, 0.8);
+  S.near(0.2, 0.95, Math.PI, {}); S.near(-0.7, 1.05, Math.PI + 0.3, {});
+  // the name on the gallery over the café
+  if (F[1]) { S.put(F[1], 52.62, 8.2, 1, 0, 1.1); P.hung(b, 'wide', 4.4, { rod: false }); }
 }
 
 function main(S, ctx) {
@@ -404,13 +435,50 @@ function main(S, ctx) {
   // meals in the canteen
   const eating = Fj.solid.filter((sp) => sp.n === 'Student Canteen' || sp.n === 'Café Barista');
   S.seated(Fj, 0.5, { pose: 'sit', wear: 'mix', within: (u, v) => eating.some((sp) => ctx.contains(sp, ...ctx.toXZ(u, v))) });
-  for (const [u, v, du, dv, name] of [[10.4, -17.6, 0, -1, 'pizza'], [13.2, -17.6, 0, -1, 'coffee'], [16, -17.6, 0, -1, 'pizza']]) {
-    if (!ctx.find(Fj.solid, ...ctx.toXZ(u, v))) continue;
-    S.put(Fj, u, v, du, dv); (name === 'pizza' ? P.pizzas : P.coffee)(S.art, 2.0); S.block(2, 0.8);
-    S.near(-0.4, -0.75, 0, { wear: 'team' });
-    for (let i = 0; i < 3; i++) S.near(-0.5 + i * 0.75, 0.9 + i * 0.35, Math.PI, {});
+  registration(S, Fj);
+  for (const [u, v, name, w] of [[-5.6, -2.2, 'welcome', 0.8], [-8.9, -0.4, 'schedule', 0.8], [-5.6, -12.4, 'challenges', 0.8], [-4.6, -15.2, 'help', 0.7], [23.2, -22, 'schedule', 0.8], [47.5, -22.6, 'welcome', 0.8], [58.6, -28.6, 'schedule', 0.8], [-26.6, -22, 'schedule', 0.8]]) S.hang(ctx, Fj, u, v, name, w);
+}
+
+/**
+ * Registration Check-in, as it stood on the Friday: in the hall inside the front doors, four folding
+ * tables in an arc round the timber office beside the Douglas Hyde Theatre, the team on its side of them.
+ */
+function registration(S, Fj) {
+  const b = S.art;
+  // the office is built out over three walls of the theatre's lobby
+  for (const [u1, v1, u2, v2, o] of [[-11.19, -4.25, -11.18, -5.26, {}], [-11.18, -5.26, -14.72, -7.49, { sign: true, bays: 5 }], [-14.72, -7.49, -16.15, -7.52, { door: true, bays: 2 }]]) {
+    const w = Math.hypot(u2 - u1, v2 - v1), nu = -(v2 - v1) / w, nv = (u2 - u1) / w; // facing the hall
+    P.kiosk(S.put(Fj, (u1 + u2) / 2 + nu * 0.07, (v1 + v2) / 2 + nv * 0.07, nu, nv), w + 0.1, o);
   }
-  for (const [u, v, name, w] of [[47.5, -22.6, 'welcome', 0.8], [53.2, -20.6, 'schedule', 0.8], [58.6, -28.6, 'welcome', 0.8], [23.2, -22, 'schedule', 0.8], [-4.6, -12, 'help', 0.7], [5, -15.4, 'challenges', 0.9], [-26.6, -22, 'schedule', 0.8]]) S.hang(ctx, Fj, u, v, name, w);
+  P.lockers(S.put(Fj, -20.9, -9.32 - 0.32, 0, -1), 8.4); S.block(8.4, 0.5);
+  // the tables
+  for (const [u, v, du, dv, team, came] of [
+    [-13.3, -9.75, -0.1, -1, 1, [[-0.3, 0.8], [0.45, 0.9]]],
+    [-11.45, -9.6, 0.12, -1, 1, [[-0.2, 0.85]]],
+    [-9.85, -8.95, 0.5, -0.86, 2, [[-0.4, 0.8], [0.3, 0.95]]],
+    [-8.75, -7.55, 0.86, -0.5, 1, [[0.1, 0.85]]],
+  ]) {
+    S.put(Fj, u, v, du, dv);
+    P.desk(b, 1.5); S.block(1.5, 0.7);
+    P.laptop(b, 0.3, 0.75, -0.14, S.n++, -1);
+    P.lanyards(b, 1.4, 0.6, 0.75, 26, () => S.rand());
+    P.chair(b, 0.3, -0.72, 0, '#9aa1a8');
+    S.near(0.3, -0.66, 0, { pose: 'sit', wear: 'team' });
+    if (team > 1) S.near(-0.5, -0.62, 0.2, { wear: 'team' });
+    for (const [x, z] of came) S.near(x, z, Math.PI + (S.rand() - 0.5) * 0.3, { pack: S.rand() < 0.6 });
+  }
+  // the boxes the lanyards came in
+  S.put(Fj, -12.2, -7.4, 0.53, -0.85);
+  for (const [x, z, w, h, d] of [[-0.9, 0, 0.6, 0.42, 0.4], [-0.25, 0.1, 0.45, 0.32, 0.4], [-0.85, 0, 0.5, 0.75, 0.36]]) b.box(x, 0, z, w, h, d, '#b98a55', { top: '#caa06c' });
+  // people coming in from the doors, and those who have their badge
+  for (let i = 0; i < 4; i++) S.person(Fj, -7.5 + Math.sin(i * 2) * 0.35, -5.4 + i * 1.55, -0.1, -1, { pack: S.rand() < 0.7 });
+  for (const [u, v, du, dv, o] of [
+    [-14.9, -11.9, 0.3, 1, { pack: true }], [-12.1, -11.9, 0.1, 1, {}], [-13, -12.6, -0.2, 1, { pack: true }], [-13.9, -11.7, 0.2, 1, {}], [-8.3, -10.6, -0.8, 0.6, { pack: true }], [-7.6, -9.4, -1, 0.4, {}],
+    [-17.6, -11.8, 1, 0.3, {}], [-16.6, -11.5, -1, -0.2, { pack: true }], [-17.2, -12.7, 0.3, 1, {}], [-15.2, -13.9, 1, 0.1, {}], [-14.2, -13.7, -1, 0, { wear: 'team' }], [-6, -9.4, -1, 0.3, { wear: 'team', point: true }],
+  ]) S.person(Fj, u, v, du, dv, o);
+  P.rollup(S.put(Fj, -15.05, -9.9, 0.55, -0.85), 'roll-registration'); S.block(0.9, 0.3);
+  P.rollup(S.put(Fj, -5.55, -7.3, -1, -0.25), 'roll-hosts'); S.block(0.9, 0.3);
+  P.direction(S.put(Fj, -8.6, 0.2, 0.3, -1), 'dir-engineering-right'); S.block(1, 0.3);
 }
 
 /** The Arena set for a bigger year: a stage, a hub of desks, and a table for every team. */
