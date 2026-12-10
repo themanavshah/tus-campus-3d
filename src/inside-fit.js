@@ -219,7 +219,7 @@ export function createTrack({ building, hall, toUV, toXZ, contains }) {
 }
 
 export function createFittings(env) {
-  const { PAL, plain, toUV, toXZ, P, solidSeg, contains, boxUV, cores, lifts, track } = env;
+  const { PAL, plain, toUV, toXZ, P, solidSeg, contains, boxUV, cores, lifts, track, plate, rake, CEIL, cfg } = env;
   const box = (Fj, ua, ub, va, vb, y0, y1, hex, opts) => boxUV(plain, ua, ub, va, vb, Fj.y + y0, Fj.y + y1, hex, opts);
   const rect = (Fj, ua, ub, va, vb) => {
     const c = [toXZ(ua, va), toXZ(ub, va), toXZ(ub, vb), toXZ(ua, vb)];
@@ -272,6 +272,19 @@ export function createFittings(env) {
     }
     rect(Fj, u - 0.8, u + 0.8, v - 0.92, v + 0.92);
   };
+
+  /** An upright round column (or a disc, when short) at (u, v). */
+  const column = (Fj, u, v, r, y0, y1, hex, n = 14) => {
+    for (let i = 0; i < n; i++) {
+      const a0 = (Math.PI * 2 * i) / n, a1 = (Math.PI * 2 * (i + 1)) / n;
+      const p = (a, yy) => P(u + Math.cos(a) * r, v + Math.sin(a) * r, Fj.y + yy);
+      plain.quad(p(a0, y0), p(a1, y0), p(a1, y1), p(a0, y1), hex);
+      plain.quad(P(u, v, Fj.y + y1), p(a1, y1), p(a0, y1), P(u, v, Fj.y + y1), hex);
+    }
+  };
+  /** A box on the floor between two points of the plan (u, v), `w` across, from y0 to y1. */
+  const slab = (Fj, a, b, w, y0, y1, hex, opts) => { const p = toXZ(...a), q = toXZ(...b); plain.bar(p[0], p[1], q[0], q[1], w, Fj.y + y0, Fj.y + y1, hex, opts); };
+  const block = (Fj, a, b, h = 0.05) => { const p = toXZ(...a), q = toXZ(...b); solidSeg(Fj, p[0], p[1], q[0], q[1], h); };
 
   const fit = {};
 
@@ -361,8 +374,179 @@ export function createFittings(env) {
     for (const [u, v] of grid(sp, Fj, doors, { pu: 3.5, pv: 3.4, hu: 0.8, hv: 0.92, m: 0.6, door: 2.4, ...range })) table(Fj, u, v, PAL.timber, PAL.seat);
   };
 
+  // the Main Building canteen, from Sahir's photos: an open hall with a bar corner, long dining tables under the
+  // atrium, teal columns, lockers, a wooden kiosk, vending machines, a recycling station and the servery sign
+  fit.canteen = (sp, Fj, doors) => {
+    const C = cfg && cfg.canteen;
+    if (!C) { fit.tables(sp, Fj, doors); return; }
+    const keep = []; // spots the tables keep clear of: [u, v, r]
+    const STOOLS = ['#c93a3a', '#e3892c', '#8b9298', '#7fb39a', '#3b3f45'];
+    let seed = 0;
+
+    // the bar: a timber floor, high round tables with stools, rope barriers on the open sides with a way in
+    if (C.bar) {
+      const [u0, u1, v0, v1] = C.bar;
+      box(Fj, u0, u1, v0, v1, 0, 0.014, '#b27d48');
+      for (let u = u0 + 0.06; u < u1; u += 0.19) box(Fj, u, u + 0.01, v0, v1, 0.014, 0.016, '#8f6136');
+      for (let u = u0 + 1.4; u < u1 - 0.9; u += 2.3) for (let v = v0 + 1.4; v < v1 - 0.9; v += 2.3) {
+        column(Fj, u, v, 0.36, 1.02, 1.06, '#2d3035');
+        column(Fj, u, v, 0.04, 0, 1.02, '#c9ced4', 8);
+        column(Fj, u, v, 0.22, 0, 0.02, '#c9ced4', 10);
+        for (let k = 0; k < 3; k++) {
+          const a = (Math.PI * 2 * k) / 3 + rnd(seed++) * 0.5, su = u + Math.cos(a) * 0.62, sv = v + Math.sin(a) * 0.62;
+          const hex = STOOLS[Math.floor(rnd(seed++) * STOOLS.length)];
+          column(Fj, su, sv, 0.2, 0.68, 0.74, hex, 10);
+          slab(Fj, [su + Math.cos(a) * 0.16, sv + Math.sin(a) * 0.16], [su + Math.cos(a) * 0.18, sv + Math.sin(a) * 0.18], 0.36, 0.74, 1.05, hex);
+          column(Fj, su, sv, 0.025, 0, 0.68, '#c9ced4', 6);
+        }
+        rect(Fj, u - 0.85, u + 0.85, v - 0.85, v + 0.85);
+      }
+      // posts with a red rope between, along the east and south sides; the way in at the south-east corner
+      const rope = (a, b) => {
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(len / 2));
+        for (let i = 0; i <= n; i++) {
+          const q = [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n];
+          column(Fj, q[0], q[1], 0.045, 0, 0.98, '#c9ced4', 8);
+          column(Fj, q[0], q[1], 0.17, 0, 0.03, '#c9ced4', 10);
+        }
+        slab(Fj, a, b, 0.03, 0.84, 0.88, '#b3262b');
+        block(Fj, a, b, 0.05);
+      };
+      rope([u1, v0], [u1, v1 - 2.2]);
+      rope([u0, v1], [u1 - 2.2, v1]);
+    }
+
+    // round teal columns, white bands, a Zone 2 plate facing the middle of the hall
+    for (const [u, v] of C.pillars || []) {
+      column(Fj, u, v, 0.3, 0, CEIL + 0.3, '#1f7d70', 16);
+      for (const y0 of [0.05, 2.75]) column(Fj, u, v, 0.305, y0, y0 + 0.12, '#f1f3f2', 16);
+      const du = -8 - u, dv = -23 - v, l = Math.hypot(du, dv) || 1, [x, z] = toXZ(u + (du / l) * 0.31, v + (dv / l) * 0.31);
+      const [xa, za] = toXZ(u, v), nx = (x - xa) / 0.31, nz = (z - za) / 0.31;
+      plate('Zone 2', x, z, nx, nz, Fj.y + 1.9, 0.5);
+      rect(Fj, u - 0.32, u + 0.32, v - 0.32, v + 0.32);
+      keep.push([u, v, 1.0]);
+    }
+
+    // the wooden kiosk: timber below the counter, glass above, a timber fascia with the department's name
+    if (C.kiosk) {
+      const [u0, u1, v0, v1] = C.kiosk;
+      box(Fj, u0, u1, v0, v1, 0, 1.05, PAL.timberDark, { topHex: PAL.timber });
+      box(Fj, u1 - 0.02, u1 + 0.12, v0 - 0.05, v1 + 0.05, 0.98, 1.05, PAL.timber);
+      box(Fj, u0 + 0.05, u1 - 0.05, v0 + 0.05, v1 - 0.05, 1.05, 2.2, '#c6d6df');
+      for (let v = v0; v <= v1 + 0.01; v += (v1 - v0) / 4) box(Fj, u1 - 0.07, u1 - 0.01, v - 0.035, v + 0.035, 1.05, 2.2, PAL.timberDark);
+      for (let u = u0; u <= u1 + 0.01; u += (u1 - u0) / 3) for (const v of [v0, v1]) box(Fj, u - 0.035, u + 0.035, v - 0.03, v + 0.03, 1.05, 2.2, PAL.timberDark);
+      box(Fj, u0, u1 + 0.02, v0 - 0.02, v1 + 0.02, 2.2, 2.75, PAL.timber, { topHex: '#7a5532' });
+      const [x, z] = toXZ(u1 + 0.03, (v0 + v1) / 2), [xa, za] = toXZ(u1, (v0 + v1) / 2);
+      plate('Social Sciences', x, z, (x - xa) / 0.03, (z - za) / 0.03, Fj.y + 2.47, 0.9);
+      rect(Fj, u0, u1 + 0.12, v0, v1);
+    }
+
+    // a bank of beige lockers, three high, against the wall, on steel legs
+    if (C.lockers) {
+      const [u0, u1, vw] = C.lockers, vf = vw - 0.5;
+      box(Fj, u0, u1, vf, vw - 0.02, 0.15, 1.9, '#e6dfcc', { bottom: true });
+      for (let u = u0 + 0.05; u < u1; u += 0.6) box(Fj, u, u + 0.04, vf + 0.05, vf + 0.09, 0, 0.15, '#b9bcbf');
+      for (let u = u0; u <= u1 + 0.01; u += 0.35) box(Fj, u - 0.006, u + 0.006, vf - 0.006, vf, 0.15, 1.9, '#b8b09b');
+      for (const y0 of [0.73, 1.32]) box(Fj, u0, u1, vf - 0.006, vf, y0, y0 + 0.012, '#b8b09b');
+      for (let u = u0 + 0.27; u < u1; u += 0.35) for (const y0 of [0.6, 1.19, 1.78]) box(Fj, u - 0.02, u + 0.02, vf - 0.012, vf, y0 - 0.05, y0, '#8c8574');
+      rect(Fj, u0, u1, vf, vw);
+    }
+
+    // TUS vending machines: black, a lit window of snacks above the pay panel, facing out (dir: -1 north, 1 south)
+    for (const [u, v, dir] of C.vending || []) {
+      const vf = v + dir * 0.4;
+      box(Fj, u - 0.45, u + 0.45, v - 0.4, v + 0.4, 0, 1.85, '#1e2126');
+      box(Fj, u - 0.36, u + 0.24, vf - 0.012, vf + 0.012, 0.75, 1.72, '#2d3b4d');
+      for (let k = 0; k < 5; k++) for (let i = 0; i < 5; i++) box(Fj, u - 0.33 + i * 0.115, u - 0.25 + i * 0.115, vf - 0.016, vf + 0.016, 0.82 + k * 0.18, 0.9 + k * 0.18, STOOLS[(i + k * 2) % STOOLS.length]);
+      box(Fj, u + 0.28, u + 0.4, vf - 0.012, vf + 0.012, 1.0, 1.35, '#8c9196');
+      box(Fj, u - 0.36, u + 0.24, vf - 0.012, vf + 0.012, 0.42, 0.62, '#8c9196');
+      const [x, z] = toXZ(u - 0.1, vf + dir * 0.014), [xa, za] = toXZ(u - 0.1, vf);
+      plate('TUS', x, z, (x - xa) / 0.014, (z - za) / 0.014, Fj.y + 0.25, 0.4);
+      rect(Fj, u - 0.45, u + 0.45, v - 0.4, v + 0.4);
+      keep.push([u, v, 1.3]);
+    }
+
+    // the recycling station: a white cabinet with four bins, each with its coloured panel and ring
+    if (C.recycling) {
+      const [u, v] = C.recycling;
+      box(Fj, u - 1.1, u + 1.1, v - 0.32, v + 0.32, 0, 0.95, '#f2f3f1', { topHex: '#e4e6e4' });
+      ['#3a3d42', '#2f6bb3', '#6b4a35', '#2f6bb3'].forEach((hex, i) => {
+        const c = u - 0.82 + i * 0.55;
+        box(Fj, c - 0.18, c + 0.18, v + 0.32, v + 0.335, 0.15, 0.8, hex);
+        column(Fj, c, v, 0.14, 0.951, 0.955, i === 1 ? '#3f9b4b' : '#2a2c30', 12);
+      });
+      rect(Fj, u - 1.1, u + 1.1, v - 0.32, v + 0.32);
+      keep.push([u, v, 1.8]);
+    }
+
+    // a steel trolley of trays
+    if (C.trolley) {
+      const [u, v] = C.trolley;
+      for (const a of [-0.3, 0.3]) for (const b of [-0.4, 0.4]) box(Fj, u + a - 0.015, u + a + 0.015, v + b - 0.015, v + b + 0.015, 0.05, 1.8, '#b7bcc2');
+      for (let y0 = 0.25; y0 < 1.75; y0 += 0.13) box(Fj, u - 0.28, u + 0.28, v - 0.38, v + 0.38, y0, y0 + 0.015, y0 > 1.1 ? '#3b2c24' : '#5a4232');
+      rect(Fj, u - 0.32, u + 0.32, v - 0.42, v + 0.42);
+      keep.push([u, v, 1.0]);
+    }
+
+    // the dark sculpture on its pole, in a low planter
+    if (C.sculpture) {
+      const [u, v] = C.sculpture;
+      box(Fj, u - 0.7, u + 0.7, v - 0.7, v + 0.7, 0, 0.55, '#7c7a74', { topHex: '#55613e' });
+      column(Fj, u, v, 0.05, 0.55, 2.6, '#2b2622', 8);
+      box(Fj, u - 0.16, u + 0.16, v - 0.12, v + 0.12, 2.5, 3.05, '#3a2e26');
+      slab(Fj, [u - 0.05, v - 0.1], [u - 0.6, v - 0.55], 0.06, 2.85, 3.0, '#3a2e26');
+      slab(Fj, [u + 0.05, v + 0.1], [u + 0.55, v + 0.6], 0.06, 2.8, 2.95, '#3a2e26');
+      box(Fj, u - 0.06, u + 0.06, v - 0.2, v - 0.1, 3.0, 3.2, '#3a2e26');
+      rect(Fj, u - 0.7, u + 0.7, v - 0.7, v + 0.7);
+      keep.push([u, v, 1.9]);
+    }
+
+    // the servery front: a blue sign board with the restaurant's name, and steel barriers either side of the way in
+    if (C.sign) {
+      const [u, v, text] = C.sign;
+      box(Fj, u - 2.7, u + 2.7, v - 0.1, v, 2.15, 3.55, '#2a4bb0');
+      const [x, z] = toXZ(u, v + 0.012), [xa, za] = toXZ(u, v);
+      plate(text, x, z, (x - xa) / 0.012, (z - za) / 0.012, Fj.y + 2.85, 2.7);
+      for (const [a, b] of [[u - 2.5, u - 0.9], [u + 0.9, u + 2.5]]) {
+        for (const q of [a, b]) column(Fj, q, v + 0.9, 0.04, 0, 0.95, '#c9ced4', 8);
+        box(Fj, a, b, v + 0.88, v + 0.92, 0.9, 0.95, '#c9ced4');
+        box(Fj, a, b, v + 0.88, v + 0.92, 0.45, 0.48, '#c9ced4');
+        block(Fj, [a, v + 0.9], [b, v + 0.9]);
+      }
+      keep.push([u, v + 1.2, 2.0]);
+    }
+
+    // a timber bench along the low wall at the foot of the stair
+    if (C.bench) {
+      const [u0, u1, v] = C.bench;
+      box(Fj, u0, u1, v - 0.2, v + 0.2, 0.42, 0.47, PAL.timber, { bottom: true });
+      for (let u = u0 + 0.2; u < u1; u += 1.2) box(Fj, u - 0.03, u + 0.03, v - 0.17, v + 0.17, 0, 0.42, PAL.frame);
+      rect(Fj, u0, u1, v - 0.2, v + 0.2);
+    }
+
+    // long white dining tables, three chairs a side, grey and black
+    for (const [u0, u1, v0, v1] of C.dining || []) {
+      const clear = (u, v) => !keep.some(([a, b, r]) => Math.abs(u - a) < r + 1.3 && Math.abs(v - b) < r + 0.95);
+      let n = 0;
+      for (const [u, v] of grid(sp, Fj, doors, { pu: 3.3, pv: 2.7, hu: 1.25, hv: 0.95, m: 0.4, door: 2.6, u0, u1, v0, v1 })) {
+        if (!clear(u, v)) continue;
+        const chair = n++ % 2 ? '#2b2e33' : '#9aa0a6';
+        box(Fj, u - 1.2, u + 1.2, v - 0.4, v + 0.4, 0.71, 0.75, '#f6f6f4', { bottom: true });
+        for (const s of [-1, 1]) box(Fj, u + s * 1.05 - 0.025, u + s * 1.05 + 0.025, v - 0.33, v + 0.33, 0, 0.71, '#c9ced4', { top: false });
+        for (const s of [-1, 1]) for (const t of [-0.75, 0, 0.75]) {
+          const cv = v + s * 0.68;
+          box(Fj, u + t - 0.21, u + t + 0.21, cv - 0.2, cv + 0.2, 0.44, 0.48, chair, { bottom: true });
+          box(Fj, u + t - 0.21, u + t + 0.21, cv + s * 0.18, cv + s * 0.22, 0.48, 0.88, chair);
+          for (const a of [-0.17, 0.17]) for (const b of [-0.17, 0.17]) box(Fj, u + t + a - 0.012, u + t + a + 0.012, cv + b - 0.012, cv + b + 0.012, 0, 0.44, '#4a4e54', { top: false });
+        }
+        rect(Fj, u - 1.2, u + 1.2, v - 0.9, v + 0.9);
+      }
+    }
+  };
+
   // a lecture theatre: a stage and screen at the end away from the doors, rows of seats that follow the room
   fit.theatre = (sp, Fj, doors) => {
+    if (rake && rake.sp === sp) { raked(sp, Fj, doors); return; }
     const { u0, u1, v0, v1 } = sp.uv;
     const mean = doors.reduce((s, d) => s + d.uv[0], 0) / (doors.length || 1);
     const dir = mean > (u0 + u1) / 2 ? 1 : -1; // towards the back, where the doors are
@@ -485,6 +669,77 @@ export function createFittings(env) {
         plain.quad(P(ua, va, y + 1.5), P(ub, vb, y + 1.5), P(ub, vb, y + 2.9), P(ua, va, y + 2.9), PAL.sky);
         plain.quad(P(ua, va - 0.01, y + 1.42), P(ub, vb - 0.01, y + 1.42), P(ub, vb - 0.01, y + 1.5), P(ua, va - 0.01, y + 1.5), PAL.frame);
         plain.quad(P(ua, va - 0.01, y + 2.9), P(ub, vb - 0.01, y + 2.9), P(ub, vb - 0.01, y + 2.98), P(ua, va - 0.01, y + 2.98), PAL.frame);
+      }
+    }
+  };
+
+  // the Douglas Hyde Theatre: a carpeted rake of curved rows, each with a long timber desk and blue seats, stepping
+  // down to a stage in front of timber and purple panels and a big screen
+  const raked = (sp, Fj, doors) => {
+    const { dir, front, sa, sb, S, R0, GO, RISE, ROWS, row } = rake;
+    const { u0, u1, v0, v1 } = sp.uv;
+    const yOf = (k) => Fj.y - (ROWS - 1 - k) * RISE; // the floor of row k (-1: the stage end)
+    // the floor, in small squares at the height of the row they lie in, with a riser and a white edge at each step
+    const CELL = 0.25;
+    for (let u = u0; u < u1; u += CELL) for (let v = v0; v < v1; v += CELL) {
+      const cu = u + CELL / 2, cv = v + CELL / 2;
+      if (!own(sp, Fj, cu, cv)) continue;
+      const k = row(cu, cv), y = yOf(k);
+      plain.quad(P(u, v + CELL, y), P(u + CELL, v + CELL, y), P(u + CELL, v, y), P(u, v, y), '#565b63', { k: (Math.floor(u / CELL) + Math.floor(v / CELL)) % 2 ? 0.98 : 1 });
+      for (const [du, dv] of [[CELL, 0], [0, CELL], [-CELL, 0], [0, -CELL]]) {
+        const nu = cu + du, nv = cv + dv;
+        if (!own(sp, Fj, nu, nv)) continue;
+        const kn = row(nu, nv);
+        if (kn >= k) continue; // the step down is drawn from the higher square
+        const yn = yOf(kn);
+        const a = du ? [u + (du > 0 ? CELL : 0), v] : [u, v + (dv > 0 ? CELL : 0)];
+        const b = du ? [a[0], v + CELL] : [u + CELL, a[1]];
+        plain.quad(P(a[0], a[1], yn), P(b[0], b[1], yn), P(b[0], b[1], y), P(a[0], a[1], y), '#4a4f57');
+        plain.quad(P(a[0], a[1], y), P(b[0], b[1], y), P(b[0], b[1], yn), P(a[0], a[1], yn), '#4a4f57');
+        const ia = [a[0] - du * 0.2, a[1] - dv * 0.2], ib = [b[0] - du * 0.2, b[1] - dv * 0.2];
+        plain.quad(P(a[0], a[1], y + 0.003), P(b[0], b[1], y + 0.003), P(ib[0], ib[1], y + 0.003), P(ia[0], ia[1], y + 0.003), '#eef0ee');
+        plain.quad(P(ia[0], ia[1], y + 0.003), P(ib[0], ib[1], y + 0.003), P(b[0], b[1], y + 0.003), P(a[0], a[1], y + 0.003), '#eef0ee');
+      }
+    }
+    // the stage, timber and purple panels on the front wall, and the screen
+    const sm = (sa + sb) / 2, yS = yOf(-1);
+    box(Fj, front + dir * 0.12, front + dir * 2.8, sa + 0.6, sb - 0.6, yS - Fj.y, yS - Fj.y + 0.35, PAL.timberDark, { topHex: '#3d4048' });
+    rect(Fj, Math.min(front, front + dir * 2.8), Math.max(front, front + dir * 2.8), sa + 0.6, sb - 0.6);
+    const wy0 = yS - Fj.y, wy1 = CEIL - 0.15, PANEL = (sb - sa) / 7;
+    for (let i = 0; i < 7; i++) box(Fj, front + dir * 0.02, front + dir * 0.06, sa + i * PANEL + 0.02, sa + (i + 1) * PANEL - 0.02, wy0, wy1, i === 1 || i === 5 ? '#5c3f5e' : i % 2 ? '#9a6a3d' : '#b07c48');
+    const w = Math.min(3.0, (sb - sa) / 4);
+    box(Fj, front + dir * 0.06, front + dir * 0.1, sm - w - 0.1, sm + w + 0.1, 1.05, 3.25, PAL.frame);
+    box(Fj, front + dir * 0.1, front + dir * 0.12, sm - w, sm + w, 1.15, 3.15, '#f4f6f8');
+    box(Fj, front + dir * 1.6, front + dir * 2.0, sa + 1.4, sa + 2.0, yS - Fj.y + 0.35, yS - Fj.y + 1.45, PAL.seatBack);
+    // the rows: a long desk in front, blue seats behind, following an arc round the stage; an aisle up the middle
+    for (let k = 0; k < ROWS; k++) {
+      const r = R0 + k * GO, y = yOf(k) - Fj.y;
+      const step = 0.55 / r, runs = [];
+      let run = null;
+      for (let t = -Math.PI / 2; t <= Math.PI / 2; t += step) {
+        const cu = S[0] + dir * Math.cos(t) * r, cv = S[1] + Math.sin(t) * r;
+        const ok = Math.abs(Math.sin(t) * r) > 0.65 && fits(sp, Fj, cu, cv, 0.45, 0.45, 0.35) && !nearDoor(doors, cu, cv, 1.6) && row(cu, cv) === k;
+        if (ok) { if (!run) run = [t, t]; run[1] = t; } else if (run) { runs.push(run); run = null; }
+      }
+      if (run) runs.push(run);
+      for (const [ta, tb] of runs) {
+        if (tb - ta < step * 2) continue;
+        const pt = (t, rr) => [S[0] + dir * Math.cos(t) * rr, S[1] + Math.sin(t) * rr];
+        for (let t = ta; t <= tb + 1e-6; t += step) {
+          const [cu, cv] = pt(t, r + 0.05), [bu, bv] = pt(t, r + 0.3);
+          const tu = -dir * Math.sin(t) * 0.22, tv = Math.cos(t) * 0.22;
+          slab(Fj, [cu - tu, cv - tv], [cu + tu, cv + tv], 0.42, y + 0.4, y + 0.48, '#2f56b5');
+          slab(Fj, [bu - tu, bv - tv], [bu + tu, bv + tv], 0.06, y + 0.48, y + 0.95, '#2f56b5');
+          slab(Fj, [cu - tu * 0.1, cv - tv * 0.1], [cu + tu * 0.1, cv + tv * 0.1], 0.06, y, y + 0.4, '#2b2e33');
+        }
+        // the desk, a curved run of short straight pieces, with a modesty panel under it
+        const n = Math.max(1, Math.round(((tb - ta) * r) / 0.6));
+        for (let i = 0; i < n; i++) {
+          const t0 = ta - step / 2 + ((tb - ta + step) * i) / n, t1 = ta - step / 2 + ((tb - ta + step) * (i + 1)) / n;
+          slab(Fj, pt(t0, r - 0.5), pt(t1, r - 0.5), 0.42, y + 0.72, y + 0.76, '#c08a55', { bottom: true });
+          slab(Fj, pt(t0, r - 0.7), pt(t1, r - 0.7), 0.03, y, y + 0.72, '#9a6a3d');
+          block(Fj, pt(t0, r - 0.55), pt(t1, r - 0.55), 0.25);
+        }
       }
     }
   };

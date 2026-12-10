@@ -21,10 +21,21 @@ const turned = (origin, angle) => ({ origin, un: [Math.cos(angle), Math.sin(angl
 //   tags            names and fittings for spaces the map leaves unnamed, found by a point (floor, u, v)
 //   doorways        ground floor doorways the map draws as a pair of narrow doors, or narrower than the building's
 //                   own model shows them: the doors on the wall line at `at` (u, v) become one opening, at least `w` wide
+//                   (`alone`: widen just the nearest door, not the doors in line with it)
 //   stairs          'rooms': only enclosed stair rooms join the floors. Otherwise every stair on the map does.
 //   atriumStairs    an open stair in the middle of each long atrium, bar those in `bare`: the atria (found by a
 //                   point u, v) that have none
 //   tall            spaces that rise to the roof, with `roof` (height above the base) and `outer` (their outside wall)
+//   cuts            openings the map draws as floor: on floor j, a ring of (u, v) points round the opening and `c`, a
+//                   point inside it. The map's walls in it go, a rail stands on every edge bar those in `bare`.
+//   flight          one straight open stair placed by hand: on floor j, the middle of its foot (u, v), rising along
+//                   +u (dir 1) or -u (dir -1). The map's own stair there is left out.
+//   stairStyle      colours of the open stairs: steel, tread, handrail, soffit
+//   glassAt         walls within r of a point (u, v, r) are glazed, in frames of `frame`
+//   leafDoors       open doorways near these points (u, v) get a pair of timber doors standing open
+//   alcoves         doors near these points (u, v) are open alcoves with the room's name on the back wall
+//   doorFrame       colour of the frames of the glass doors outside
+//   closed          spaces the map lets people into that are not open to them: (floor, x, z) on the map
 const CONFIG = {
   engineering: {
     // u runs north along the east front, v runs west
@@ -37,16 +48,54 @@ const CONFIG = {
     stairs: 'rooms',
     // the middle atrium has the open stair; the atria by the U and Y wings have none
     atriumStairs: { bare: [[16.1, 11.6], [93, 11.5]] },
+    // Sahir's review of 6 December 2026: the wall by X102 is glass, and two corners of Level 1 by X204 are not open
+    glassAt: [[51.0, 7.9, 1.6]],
+    closed: [[1, -114.39, -127.87], [1, -114.37, -133.32]],
   },
   main: {
     // u runs east along the south wing, v runs south towards the Dublin Road
     ...turned([-8.0, 86.4], Math.atan2(20.5, 57.7)),
-    open: { Library: 'library', 'Douglas Hyde Theatre': 'theatre', 'Student Canteen': 'tables', 'Café Barista': 'tables' },
+    open: { Library: 'library', 'Douglas Hyde Theatre': 'theatre', 'Student Canteen': 'canteen', 'Café Barista': 'tables' },
     entrance: 'Main Building Foyer',
     entranceFit: 'desk',
     names: { 'Main Building Foyer': 'Main Foyer' },
-    // the front porch on the Dublin Road side (a lobby with two pairs of doors) and the door on the link by the plaza
-    doorways: [{ at: [-7.3, 5.9] }, { at: [-7.3, 4.1] }, { at: [72.0, -22.0], w: 2.4 }],
+    // the front porch on the Dublin Road side (a lobby with two pairs of doors) and the door on the link by the plaza,
+    // then the double doors into the Douglas Hyde Theatre (from the canteen and from the foyer) and to the east corridor
+    doorways: [{ at: [-7.3, 5.9] }, { at: [-7.3, 4.1] }, { at: [72.0, -22.0], w: 2.4 }, { at: [-16.1, -8.2], w: 1.7 }, { at: [-10.2, -4.2], w: 1.6 }, { at: [-5.3, 0.9], w: 1.7 }, { at: [-5.15, -6.1], w: 1.9, alone: true }],
+    leafDoors: [[-16.1, -8.2], [-10.2, -4.2], [-5.3, 0.9]],
+    // the toilets off the foyer have no door, just a wide alcove
+    alcoves: [[-5.15, -6.1]],
+    // from Sahir's photos (10 December 2026): the first floor is open over the west half of the canteen, under the
+    // glazed roof, with a gallery on three sides. The west edge meets the wall, so it has no rail. The notch on the
+    // south side holds the straight stair, which rises east to the gallery.
+    cuts: [{
+      j: 1,
+      uv: [[-25.8, -26.9], [-0.6, -26.9], [-0.6, -19.0], [-8.0, -19.0], [-8.0, -16.6], [-17.6, -16.6], [-17.6, -19.0], [-25.8, -19.0]],
+      c: [-13, -23],
+      bare: [7],
+    }],
+    flight: { j: 0, foot: [-16.0, -17.65], dir: 1 },
+    stairStyle: { steel: '#e9ebea', tread: '#8f969e', handrail: '#30353d', soffit: '#f4f4f1' },
+    // the library's glass front on the canteen, in teal frames
+    glassAt: [[-27.3, -12.5, 3.6]],
+    frame: '#2f8177',
+    doorFrame: '#2f8177', // the front doors, in the building's teal (Sahir's photo, 10 December 2026)
+    // the Douglas Hyde Theatre: curved rows stepping down to the stage (R0: the first row's distance from the stage)
+    rake: { R0: 4.6, GO: 1.0, RISE: 0.12, ROWS: 12 },
+    // what stands in the canteen, from the photos, in (u, v): areas are [u0, u1, v0, v1]
+    canteen: {
+      bar: [-26.8, -18.4, -25.6, -14.8], // a timber floor with high tables and stools, behind rope barriers
+      dining: [[-14.6, -1.4, -28.2, -19.6], [1.6, 9.6, -28.2, -19.8]], // long white tables, grey and black chairs
+      pillars: [[-0.6, -26.9], [-0.6, -19.0], [-13.0, -26.9], [9.3, -19.4]], // round teal columns marked Zone 2
+      kiosk: [-11.15, -10.2, -7.2, -5.2], // the wooden office kiosk with its glass upper half
+      lockers: [-22.6, -17.4, -9.2], // a bank along the south wall, facing north
+      vending: [[-9.6, -17.65, -1], [2.95, -28.25, 1]], // TUS machines: under the stair, and by the servery
+      recycling: [1.0, -22.6],
+      trolley: [2.9, -23.3],
+      sculpture: [-17.0, -22.2],
+      sign: [11.1, -28.85, 'Centrepoint Restaurant'], // over the servery, facing south
+      bench: [-15.6, -10.8, -16.4], // timber, along the foot of the stair
+    },
   },
   arena: {
     // u runs east along the ridge of the hall, v runs south across the span
@@ -115,7 +164,7 @@ const PAL = {
 };
 
 // the floor finish that goes with each fitting
-const FLOORS = { entrance: PAL.entrance, desk: PAL.entrance, hall: PAL.carpet, theatre: PAL.carpet, cafe: PAL.cafe, tables: PAL.canteen, library: PAL.library, warmup: PAL.apron, gym: '#5b616b' };
+const FLOORS = { entrance: PAL.entrance, desk: PAL.entrance, hall: PAL.carpet, theatre: PAL.carpet, cafe: PAL.cafe, tables: PAL.canteen, canteen: '#d6d3cc', library: PAL.library, warmup: PAL.apron, gym: '#5b616b' };
 
 // ------------------------------------------------------------------ geometry
 const colors = new Map();
@@ -327,7 +376,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   /** A copy of a floor where the doors on one wall line near each point are a single opening (the map's own data is left alone). */
   function oneOpening(floor, list) {
     let { walls, doors } = floor;
-    for (const { at, w } of list) {
+    for (const { at, w, alone } of list) {
       const [px, pz] = toXZ(...at);
       const far = (d) => Math.hypot((d[1] + d[3]) / 2 - px, (d[2] + d[4]) / 2 - pz);
       const near = doors.filter((d) => far(d) < 2.6).sort((p, q) => far(p) - far(q));
@@ -335,7 +384,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       const [ext, x1, z1, x2, z2] = near[0];
       const len = Math.hypot(x2 - x1, z2 - z1) || 1, dx = (x2 - x1) / len, dz = (z2 - z1) / len;
       const tOf = (x, z) => (x - x1) * dx + (z - z1) * dz, off = (x, z) => Math.abs((x - x1) * dz - (z - z1) * dx);
-      const on = near.filter((d) => off(d[1], d[2]) < 0.2 && off(d[3], d[4]) < 0.2);
+      const on = alone ? [near[0]] : near.filter((d) => off(d[1], d[2]) < 0.2 && off(d[3], d[4]) < 0.2);
       let t0 = Infinity, t1 = -Infinity;
       for (const d of on) { const a = tOf(d[1], d[2]), b = tOf(d[3], d[4]); t0 = Math.min(t0, a, b); t1 = Math.max(t1, a, b); }
       if (w && t1 - t0 < w) { const m = (t0 + t1) / 2; t0 = m - w / 2; t1 = m + w / 2; }
@@ -382,11 +431,43 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     if (tag.skylit) sp.skylit = true;
     if (tag.open) sp.open = true;
   }
-  const walkable = (sp) => sp.k === 'hall' || sp.role === 'stairs' || sp.open;
+  for (const [j, x, z] of cfg.closed || []) {
+    const sp = F[j] && find(F[j].solid, x, z);
+    if (sp) { sp.k = 'room'; sp.open = false; sp.fit = null; }
+  }
+  for (const cut of cfg.cuts || []) {
+    const Fj = F[cut.j];
+    const ring = cut.uv.map(([u, v]) => toXZ(u, v));
+    const [cx, cz] = toXZ(...cut.c);
+    const host = Fj && find(Fj.solid, cx, cz);
+    if (!host) continue;
+    host.rings.push(ring);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, a = 0;
+    for (const [x, z] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) a += (ring[k][0] - ring[i][0]) * (ring[k][1] + ring[i][1]) / 2;
+    const us = cut.uv.map((p) => p[0]), vs = cut.uv.map((p) => p[1]);
+    Fj.voids.push({
+      id: `cut-${cut.j}-${Fj.voids.length}`, k: 'void', n: '', a: Math.abs(a), c: [cx, cz], rings: [ring], box: [x0, z0, x1, z1],
+      uv: { u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) },
+      role: null, lift: null, type: null, fit: null, open: false, tall: false, label: '', skylit: false,
+    });
+    // the map's walls in the opening (or right on its edge) go, and its edge becomes a wall line for the rail
+    const near = (x, z) => {
+      if (inRing(x, z, ring)) return true;
+      for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) if (!cut.bare?.includes(k) && distToSeg(x, z, ...ring[k], ...ring[i]) < 0.5) return true;
+      return false;
+    };
+    const walls = Fj.floor.walls.filter(([ext, ax, az, bx, bz]) => ext || !(near(ax, az) && near(bx, bz) && near((ax + bx) / 2, (az + bz) / 2)));
+    ring.forEach((p, i) => { if (!cut.bare?.includes(i)) { const q = ring[(i + 1) % ring.length]; walls.push([0, p[0], p[1], q[0], q[1]]); } });
+    Fj.floor = { ...Fj.floor, walls };
+  }
+  const walkable =(sp) => sp.k === 'hall' || sp.role === 'stairs' || sp.open;
   // an athletics hall brings its own floor: a banked track and terraces
   const trackSpace = F[0].solid.find((sp) => sp.fit === 'track');
   const trackHall = trackSpace ? createTrack({ building, hall: trackSpace, toUV, toXZ, contains }) : null;
   const INSET = 0.07;
+  // a raked floor, filled in by the theatre's fittings: the space, and the height below the floor at a point in it
+  const rake = { sp: null, depth: null, drop: 0, at(x, z) { return this.sp && this.depth && contains(this.sp, x, z) ? -this.depth(x, z) : 0; } };
 
   // ---- stairs and lifts: points in the map, so the space they sit in gives the shape
   const onlyRooms = cfg.stairs === 'rooms';
@@ -442,6 +523,29 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
       return { ext: !!ext, x1, z1, x2, z2, w, dx, dz, nx, nz, mx, mz, a: sideAt(Fj, mx + nx * 0.55, mz + nz * 0.55), b: sideAt(Fj, mx - nx * 0.55, mz - nz * 0.55) };
     });
+  }
+  // a raked theatre: curved rows that step down from the doors at the back to the stage at the front
+  if (cfg.rake) {
+    const sp = F[0].solid.find((s) => s.fit === 'theatre');
+    if (sp) {
+      const at = F[0].doors.filter((d) => d.a.sp === sp || d.b.sp === sp).map((d) => toUV(d.mx, d.mz));
+      const { u0, u1, v0, v1 } = sp.uv;
+      const mean = at.reduce((t, p) => t + p[0], 0) / (at.length || 1);
+      const dir = mean > (u0 + u1) / 2 ? 1 : -1; // towards the back, where the doors are
+      const inSp = (u, v) => contains(sp, ...toXZ(u, v));
+      const widthAt = (u) => { let n = 0; for (let v = v0; v <= v1; v += 0.25) if (inSp(u, v)) n++; return n * 0.25; };
+      let front = dir > 0 ? u0 : u1; // the front wall: where the room reaches most of its width
+      for (let i = 0; i < 100 && widthAt(front + dir * 0.04) < (v1 - v0) * 0.6; i++) front += dir * 0.05;
+      let sa = null, sb = null;
+      for (let v = v0; v <= v1; v += 0.2) if (inSp(front + dir * 0.5, v)) { if (sa == null) sa = v; sb = v; }
+      const { R0, GO, RISE, ROWS } = cfg.rake;
+      const S = [front + dir * 1.0, (sa + sb) / 2];
+      const row = (u, v) => Math.max(-1, Math.min(ROWS - 1, Math.floor((Math.hypot(u - S[0], v - S[1]) - R0 + GO / 2) / GO)));
+      Object.assign(rake, {
+        sp, dir, front, sa, sb, S, R0, GO, RISE, ROWS, row, drop: ROWS * RISE,
+        depth: (x, z) => { const k = row(...toUV(x, z)); return (ROWS - 1 - k) * RISE; },
+      });
+    }
   }
   function sideAt(Fj, x, z) {
     const sp = find(Fj.solid, x, z);
@@ -804,6 +908,21 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       });
     }
   }
+  if (cfg.flight) {
+    const { j, foot, dir } = cfg.flight;
+    const r1 = FLIGHT.going * FLIGHT.steps, run = r1 * 2 + FLIGHT.land;
+    const [fx, fz] = toXZ(...foot);
+    const ax = unx * dir, az = unz * dir, cx = vnx, cz = vnz;
+    const rise = (s) => (s <= r1 ? ((s / r1) * H) / 2 : s <= r1 + FLIGHT.land ? H / 2 : H / 2 + (((s - r1 - FLIGHT.land) / r1) * H) / 2);
+    flights.push({
+      j, run, r1, half: FLIGHT.half, rise,
+      under: r1 + FLIGHT.land + ((FLIGHT.clear - H / 2) / (H / 2)) * r1,
+      sOf: (x, z) => [(x - fx) * ax + (z - fz) * az, (x - fx) * cx + (z - fz) * cz],
+      at: (s, c, y = 0) => [fx + ax * s + cx * c, y, fz + az * s + cz * c],
+      cx, cz,
+    });
+  }
+  const STAIR = { steel: PAL.steel, tread: PAL.tread, handrail: PAL.handrail, soffit: '#dde1e6', ...cfg.stairStyle };
 
   // ---- model
   let group = null;
@@ -848,7 +967,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       const [x1, z1] = toXZ(ua, (va + vb) / 2), [x2, z2] = toXZ(ub, (va + vb) / 2);
       m.bar(x1, z1, x2, z2, Math.abs(vb - va), y0, y1, hex, opts);
     };
-    const fittings = createFittings({ PAL, plain, toUV, toXZ, P, solidSeg, contains, boxUV, cores, lifts, F, roofAt, track: trackHall });
+    const fittings = createFittings({ PAL, plain, toUV, toXZ, P, solidSeg, contains, boxUV, cores, lifts, flights, F, roofAt, track: trackHall, plate: (...a) => plate(...a), rake, wallM, CEIL, cfg });
 
     // -- a solid wall, floor to ceiling
     function wall(Fj, x1, z1, x2, z2, { t = 0.14, y0 = Fj.y, y1 = Fj.y + CEIL, solid = true, extend = 0 } = {}) {
@@ -870,18 +989,18 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     }
 
     // -- glazing in a dark frame
-    function glazing(Fj, x1, z1, x2, z2, { y0 = Fj.y, y1 = Fj.y + CEIL, solid = true, bay = 1.6, transom = true, sill = 0.1 } = {}) {
+    function glazing(Fj, x1, z1, x2, z2, { y0 = Fj.y, y1 = Fj.y + CEIL, solid = true, bay = 1.6, transom = true, sill = 0.1, frame = PAL.frame } = {}) {
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.05) return;
       glassM.quad([x1, y0, z1], [x2, y0, z2], [x2, y1, z2], [x1, y1, z1], PAL.glass);
-      plain.bar(x1, z1, x2, z2, 0.1, y0, y0 + sill, PAL.frame);
-      plain.bar(x1, z1, x2, z2, 0.1, y1 - 0.08, y1, PAL.frame, { top: false, bottom: true });
-      if (transom && y1 - y0 > 3) plain.bar(x1, z1, x2, z2, 0.07, y0 + 2.25, y0 + 2.31, PAL.frame, { bottom: true });
+      plain.bar(x1, z1, x2, z2, 0.1, y0, y0 + sill, frame);
+      plain.bar(x1, z1, x2, z2, 0.1, y1 - 0.08, y1, frame, { top: false, bottom: true });
+      if (transom && y1 - y0 > 3) plain.bar(x1, z1, x2, z2, 0.07, y0 + 2.25, y0 + 2.31, frame, { bottom: true });
       const n = Math.max(1, Math.round(len / bay));
       const dx = (x2 - x1) / len, dz = (z2 - z1) / len;
       for (let i = 0; i <= n; i++) {
         const t = (len * i) / n, mx = x1 + dx * t, mz = z1 + dz * t;
-        plain.bar(mx - dx * 0.035, mz - dz * 0.035, mx + dx * 0.035, mz + dz * 0.035, 0.11, y0, y1, PAL.frame, { top: false });
+        plain.bar(mx - dx * 0.035, mz - dz * 0.035, mx + dx * 0.035, mz + dz * 0.035, 0.11, y0, y1, frame, { top: false });
       }
       if (solid) solidSeg(Fj, x1, z1, x2, z2, 0.06);
     }
@@ -939,6 +1058,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     }
 
     const isTall = (q) => !!(q.vd ? q.vd.type === 'tall' : q.sp && q.sp.tall);
+    const glassAt = (x, z) => { const [u, v] = toUV(x, z); return (cfg.glassAt || []).some(([gu, gv, r]) => Math.hypot(u - gu, v - gv) < r); };
     const wallKind = (a, b, x, z) => {
       if (a.vd && b.vd) return null;
       // glazing belongs to corridors, atria and stairs: a practice hall keeps solid walls
@@ -973,7 +1093,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         if (sp.role === 'lift') continue;
         const hex = FLOORS[sp.fit] || (sp.role === 'stairs' ? PAL.core : sp.k === 'hall' ? PAL.hall : PAL.room);
         for (const rings of floorPolys(sp, j)) {
-          if (sp.fit !== 'track') floorM.poly(rings, y, hex, { uvOf: tileUV });
+          if (sp.fit !== 'track' && sp !== rake.sp) floorM.poly(rings, y, hex, { uvOf: tileUV });
           if (j > 0) ceilM.poly(rings, y - SLAB, PAL.ceiling, { uvOf: tileUV });
         }
         // where no floor lies above, the storey has its own ceiling
@@ -1035,20 +1155,23 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         for (let i = 0; i < n; i++) {
           const t = ((i + 0.5) / n) * len, mx = x1 + dx * t, mz = z1 + dz * t;
           const qa = sideAt(Fj, mx + nx * 0.4, mz + nz * 0.4), qb = sideAt(Fj, mx - nx * 0.4, mz - nz * 0.4);
-          const kind = wallKind(qa, qb, mx, mz);
+          let kind = wallKind(qa, qb, mx, mz);
+          if (kind === 'wall' && glassAt(mx, mz)) kind = 'glassAt';
           // beside a hall that rises to the roof, the wall goes on up to it
           const rise = !roofAt || j < top ? 0 : isTall(qa) && isTall(qb) ? (kind === 'rail' ? 0 : 1) : isTall(qa) || isTall(qb) ? 1 : 0;
+          const deep = !!rake.sp && (qa.sp === rake.sp || qb.sp === rake.sp);
           const last = runs[runs.length - 1];
-          if (last && last.kind === kind && last.rise === rise) last.t1 = ((i + 1) / n) * len; else runs.push({ kind, rise, t0: (i / n) * len, t1: ((i + 1) / n) * len });
+          if (last && last.kind === kind && last.rise === rise && last.deep === deep) last.t1 = ((i + 1) / n) * len; else runs.push({ kind, rise, deep, t0: (i / n) * len, t1: ((i + 1) / n) * len });
         }
         for (const r of runs) {
           const ax = x1 + dx * r.t0, az = z1 + dz * r.t0, bx = x1 + dx * r.t1, bz = z1 + dz * r.t1;
           const t = ext ? 0.3 : 0.14;
-          if (r.kind === 'wall') wall(Fj, ax, az, bx, bz, { t, extend: t / 2 });
+          if (r.kind === 'wall') wall(Fj, ax, az, bx, bz, { t, extend: t / 2, y0: y - (r.deep ? rake.drop : 0) });
           else if (r.kind === 'glass') glazing(Fj, ax, az, bx, bz, r.rise ? { bay: 2.4 } : undefined);
+          else if (r.kind === 'glassAt') glazing(Fj, ax, az, bx, bz, { frame: cfg.frame || PAL.frame, bay: 1.2 });
           if (r.rise) toRoof(ax, az, bx, bz, y + CEIL, r.kind === 'glass');
           // through the thickness of the floor above, so a stairwell shows no slot at each floor
-          if (j < top && r.kind && r.kind !== 'rail') plain.bar(ax - dx * (t / 2), az - dz * (t / 2), bx + dx * (t / 2), bz + dz * (t / 2), r.kind === 'wall' ? t : 0.1, y + CEIL, y + H, r.kind === 'wall' ? PAL.wall : PAL.frame, { top: false });
+          if (j < top && r.kind && r.kind !== 'rail') plain.bar(ax - dx * (t / 2), az - dz * (t / 2), bx + dx * (t / 2), bz + dz * (t / 2), r.kind === 'glass' ? 0.1 : t, y + CEIL, y + H, r.kind === 'glass' ? PAL.frame : PAL.wall, { top: false });
           else if (r.kind === 'rail') {
             // leave the head of an atrium stair open
             const l = r.t1 - r.t0, cuts = [];
@@ -1089,13 +1212,44 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
           }
           continue;
         }
-        // the wall over the door
+        // the wall over the door, and under it where the floor beyond steps down
         wall(Fj, d.x1, d.z1, d.x2, d.z2, { y0: y + DOOR_H, solid: false });
+        if (rake.sp && (a.sp === rake.sp || b.sp === rake.sp)) wall(Fj, d.x1, d.z1, d.x2, d.z2, { y0: y - rake.drop, y1: y - 0.01, solid: false });
         if (roofAt && j === top && (isTall(a) || isTall(b))) toRoof(d.x1, d.z1, d.x2, d.z2, y + CEIL, false);
         if (!a.walk && !b.walk) { wall(Fj, d.x1, d.z1, d.x2, d.z2, { y1: y + DOOR_H, solid: false }); continue; }
+        if (!both && (cfg.alcoves || []).some(([u, v]) => { const [px, pz] = toXZ(u, v); return Math.hypot(px - d.mx, pz - d.mz) < 1.2; })) {
+          // no door: an open alcove, its back wall a little way in, the room's name on it
+          const room = a.walk ? b : a, s = contains(room.sp, d.mx + d.nx * 0.6, d.mz + d.nz * 0.6) ? 1 : -1, deep = 1.4;
+          const ox = d.nx * s * deep, oz = d.nz * s * deep;
+          wall(Fj, d.x1 + ox, d.z1 + oz, d.x2 + ox, d.z2 + oz, { t: 0.1, y1: y + CEIL });
+          wall(Fj, d.x1, d.z1, d.x1 + ox, d.z1 + oz, { t: 0.1, y1: y + CEIL });
+          wall(Fj, d.x2, d.z2, d.x2 + ox, d.z2 + oz, { t: 0.1, y1: y + CEIL });
+          plain.quad([d.x1, y + DOOR_H, d.z1], [d.x2, y + DOOR_H, d.z2], [d.x2 + ox, y + DOOR_H, d.z2 + oz], [d.x1 + ox, y + DOOR_H, d.z1 + oz], PAL.ceiling);
+          const bx = d.mx + d.nx * s * (deep - 0.06), bz = d.mz + d.nz * s * (deep - 0.06);
+          plate(room.sp.n || 'Toilets', bx, bz, -d.nx * s, -d.nz * s, y + 1.75, Math.min(1.2, d.w * 0.6));
+          solidSeg(Fj, d.x1 + ox * 0.5, d.z1 + oz * 0.5, d.x2 + ox * 0.5, d.z2 + oz * 0.5, 0.05);
+          continue;
+        }
         if (both) {
           // an open doorway, with a plate beside it for a named room or the stairs
           jamb(PAL.timberDark, 0.2);
+          if ((cfg.leafDoors || []).some(([u, v]) => { const [px, pz] = toXZ(u, v); return Math.hypot(px - d.mx, pz - d.mz) < 1.2; })) {
+            // a pair of timber fire doors held open against the wall, into the smaller space, each with its tall vision panel
+            const small = a.sp.a < b.sp.a ? a : b, s = contains(small.sp, d.mx + d.nx * 0.6, d.mz + d.nz * 0.6) ? 1 : -1, leafW = d.w / 2 - 0.04;
+            for (const [hx, hz, e] of [[d.x1, d.z1, 1], [d.x2, d.z2, -1]]) {
+              // turned 100 degrees from shut, so the leaf leans a little back towards the wall
+              const ox = d.dx * e * Math.cos(1.745) + d.nx * s * Math.sin(1.745), oz = d.dz * e * Math.cos(1.745) + d.nz * s * Math.sin(1.745);
+              const px = hx + d.dx * e * 0.05, pz = hz + d.dz * e * 0.05, qx = px + ox * leafW, qz = pz + oz * leafW;
+              plain.bar(px, pz, qx, qz, 0.05, y + 0.01, y + DOOR_H - 0.08, PAL.timber);
+              const lx = -oz, lz = ox; // across the leaf
+              for (const f of [1, -1]) {
+                const t0 = 0.12, t1 = 0.26, ax = px + ox * (leafW - t1) + lx * 0.027 * f, az = pz + oz * (leafW - t1) + lz * 0.027 * f;
+                const bx = px + ox * (leafW - t0) + lx * 0.027 * f, bz = pz + oz * (leafW - t0) + lz * 0.027 * f;
+                plain.quad([ax, y + 0.75, az], [bx, y + 0.75, bz], [bx, y + 1.8, bz], [ax, y + 1.8, az], PAL.vision);
+              }
+              solidSeg(Fj, px, pz, qx, qz, 0.03);
+            }
+          }
           for (const [here, there, s] of [[a, b, 1], [b, a, -1]]) {
             if (here.sp.k !== 'hall') continue;
             const text = there.sp.role === 'stairs' ? 'Stairs' : there.sp.k !== 'hall' ? there.sp.n : '';
@@ -1334,23 +1488,23 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       const slab = (s0, s1, y0, y1, hex, opts) => { const a = A(s0, 0), b = A(s1, 0); plain.bar(a[0], a[2], b[0], b[2], half * 2, y0, y1, hex, opts); };
       for (let i = 0; i < FLIGHT.steps; i++) {
         const ya = y + (i + 1) * rise, yb = ya + H / 2;
-        slab(i * g, (i + 1) * g, ya - rise - 0.14, ya, PAL.steel, { topHex: PAL.tread, bottom: true });
-        slab(r2 + i * g, r2 + (i + 1) * g, yb - rise - 0.14, yb, PAL.steel, { topHex: PAL.tread, bottom: true });
+        slab(i * g, (i + 1) * g, ya - rise - 0.14, ya, STAIR.steel, { topHex: STAIR.tread, bottom: true });
+        slab(r2 + i * g, r2 + (i + 1) * g, yb - rise - 0.14, yb, STAIR.steel, { topHex: STAIR.tread, bottom: true });
       }
-      slab(r1, r2, y + H / 2 - 0.16, y + H / 2, PAL.steel, { topHex: PAL.tread, bottom: true });
-      slab(run - 0.02, run + 0.3, y + H - 0.02, y + H + 0.012, PAL.steel); // the threshold onto the gallery
+      slab(r1, r2, y + H / 2 - 0.16, y + H / 2, STAIR.steel, { topHex: STAIR.tread, bottom: true });
+      slab(run - 0.02, run + 0.3, y + H - 0.02, y + H + 0.012, STAIR.steel); // the threshold onto the gallery
       const K = [[0, 0], [r1, H / 2], [r2, H / 2], [run, H]]; // the line of the nosings
       // one smooth underside from string to string
       for (let k = 0; k < K.length - 1; k++) {
         const [s0, h0] = K[k], [s1, h1] = K[k + 1];
         const b0 = y + Math.max(0, h0 - 0.335), b1 = y + Math.max(0, h1 - 0.335);
-        plain.quad(A(s0, -half, b0), A(s1, -half, b1), A(s1, half, b1), A(s0, half, b0), SOFFIT);
+        plain.quad(A(s0, -half, b0), A(s1, -half, b1), A(s1, half, b1), A(s0, half, b0), STAIR.soffit);
       }
       for (const c of [-half - 0.03, half + 0.03]) {
         for (let k = 0; k < K.length - 1; k++) {
           const [s0, h0] = K[k], [s1, h1] = K[k + 1];
           // the stringer, and the wall that closes the low space under it
-          plain.quad(A(s0, c, y + h0 - 0.34), A(s1, c, y + h1 - 0.34), A(s1, c, y + h1 + 0.07), A(s0, c, y + h0 + 0.07), PAL.steel);
+          plain.quad(A(s0, c, y + h0 - 0.34), A(s1, c, y + h1 - 0.34), A(s1, c, y + h1 + 0.07), A(s0, c, y + h0 + 0.07), STAIR.steel);
           const sb = Math.min(s1, fl.under);
           if (sb > s0 + 0.01) {
             const hb = h0 + ((h1 - h0) * (sb - s0)) / (s1 - s0);
@@ -1361,13 +1515,13 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
           for (let i = k ? 1 : 0; i <= n; i++) {
             const sm = s0 + ((s1 - s0) * i) / n, yy = y + h0 + ((h1 - h0) * i) / n;
             const w = i % 12 === 0 || i === n ? 0.03 : 0.014;
-            plain.quad(A(sm - w, c, yy + 0.05), A(sm + w, c, yy + 0.05), A(sm + w, c, yy + 1.02), A(sm - w, c, yy + 1.02), PAL.steel);
-            plain.quad(A(sm, c - w, yy + 0.05), A(sm, c + w, yy + 0.05), A(sm, c + w, yy + 1.02), A(sm, c - w, yy + 1.02), PAL.steel);
+            plain.quad(A(sm - w, c, yy + 0.05), A(sm + w, c, yy + 0.05), A(sm + w, c, yy + 1.02), A(sm - w, c, yy + 1.02), STAIR.steel);
+            plain.quad(A(sm, c - w, yy + 0.05), A(sm, c + w, yy + 0.05), A(sm, c + w, yy + 1.02), A(sm, c - w, yy + 1.02), STAIR.steel);
           }
           const a0 = y + h0 + 1.02, b0 = y + h1 + 1.02;
-          plain.quad(A(s0, c - 0.035, a0 + 0.06), A(s1, c - 0.035, b0 + 0.06), A(s1, c + 0.035, b0 + 0.06), A(s0, c + 0.035, a0 + 0.06), PAL.handrail);
-          plain.quad(A(s0, c - 0.035, a0), A(s1, c - 0.035, b0), A(s1, c - 0.035, b0 + 0.06), A(s0, c - 0.035, a0 + 0.06), PAL.handrail, { k: 0.9 });
-          plain.quad(A(s0, c + 0.035, a0), A(s1, c + 0.035, b0), A(s1, c + 0.035, b0 + 0.06), A(s0, c + 0.035, a0 + 0.06), PAL.handrail, { k: 0.9 });
+          plain.quad(A(s0, c - 0.035, a0 + 0.06), A(s1, c - 0.035, b0 + 0.06), A(s1, c + 0.035, b0 + 0.06), A(s0, c + 0.035, a0 + 0.06), STAIR.handrail);
+          plain.quad(A(s0, c - 0.035, a0), A(s1, c - 0.035, b0), A(s1, c - 0.035, b0 + 0.06), A(s0, c - 0.035, a0 + 0.06), STAIR.handrail, { k: 0.9 });
+          plain.quad(A(s0, c + 0.035, a0), A(s1, c + 0.035, b0), A(s1, c + 0.035, b0 + 0.06), A(s0, c + 0.035, a0 + 0.06), STAIR.handrail, { k: 0.9 });
         }
         const a = A(0, c), m = A(fl.under, c), b = A(run, c);
         solidSeg(F[fl.j], a[0], a[2], m[0], m[2], 0.05);
@@ -1446,7 +1600,8 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   const jumper = createJump({ cap: 1.1 }); // Space: a hop, held for a second one, kept under the ceiling
   const on = (...names) => names.some((n) => keys.has(n) || held.has(n));
   const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
-  const relief = trackHall ? trackHall.relief : null; // extra height of the ground floor at a point (terraces, a banked track)
+  // extra height of the ground floor at a point: terraces and a banked track, or the steps of a raked theatre
+  const relief = (x, z) => (trackHall ? trackHall.relief(x, z) : 0) + rake.at(x, z);
   const floorOf = (y) => Math.max(0, Math.min(top, Math.floor((y - baseY - floorY[0]) / H + 0.45)));
 
   /** Every height a walker could stand at over a point: the floors, and the stairs between them. */
@@ -1476,7 +1631,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         else heights.push(y + H - ((s / core.run) * H) / 2);
       }
     }
-    for (let j = 0; j <= top; j++) if (!((taken >> j) & 1) && walkAt(j, x, z)) heights.push(F[j].y + (relief && j === 0 ? relief(x, z) : 0));
+    for (let j = 0; j <= top; j++) if (!((taken >> j) & 1) && walkAt(j, x, z)) heights.push(F[j].y + (j === 0 ? relief(x, z) : 0));
     return heights;
   }
   function standAt(x, z, y) {
@@ -1776,7 +1931,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     ],
     entrance: exitDoor && { x: exitDoor.mx, z: exitDoor.mz, y: F[exitDoor.j].y, nx: exitDoor.nx, nz: exitDoor.nz, w: exitDoor.d.w },
     /** Every open outside door, the main entrance first. */
-    entrances: exits.map((e, i) => ({ i, x: e.mx, z: e.mz, y: F[e.j].y, nx: e.nx, nz: e.nz, w: e.d.w })),
+    entrances: exits.map((e, i) => ({ i, x: e.mx, z: e.mz, y: F[e.j].y, nx: e.nx, nz: e.nz, w: e.d.w, frame: cfg.doorFrame })),
     enter,
     exit,
     preview,

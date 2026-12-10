@@ -29,6 +29,9 @@ export const GROUND = {
   blue: '#3d7bd9',
   concrete: '#c9c8c2', // mid grey: a paler one burns out to white in the sun
   paving: '#dccdae',
+  brick: '#5f5552',
+  slab: '#7f8282',
+  stone: '#aaa59a',
   step: '#8c8474',
   hedge: '#6f9f58',
   metal: '#2b2f33',
@@ -260,11 +263,20 @@ export function buildGround(context, campus) {
 
   const B = {};
   const names = ['grass', 'scrub', 'wood', 'water', 'pitch', 'allWeather', 'track', 'lanes', 'kerb', 'asphalt', 'worn', 'white', 'yellow', 'blue',
-    'concrete', 'paving', 'step', 'hedge', 'metal', 'net', 'glass', 'house', 'big'];
+    'concrete', 'paving', 'brick', 'slab', 'stone', 'step', 'hedge', 'metal', 'net', 'glass', 'house', 'big'];
   for (const n of names) B[n] = new Batch();
 
   // base
-  const base = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), lambert(GROUND.base));
+  // a plain square, with holes under any room sunk below the ground (the shape's y is -z, once it is laid flat)
+  const plane = new THREE.Shape([new THREE.Vector2(-3000, -3000), new THREE.Vector2(3000, -3000), new THREE.Vector2(3000, 3000), new THREE.Vector2(-3000, 3000)]);
+  for (const s of G.SUNK || []) {
+    const sp = campus.buildings.find((b) => b.id === s.building)?.floors[s.floor]?.spaces.find((q) => q.n === s.space);
+    if (!sp) continue;
+    const f = sp.p[0], pts = [];
+    for (let i = 0; i < f.length; i += 2) pts.push(new THREE.Vector2(f[i], -f[i + 1]));
+    plane.holes.push(new THREE.Path(pts));
+  }
+  const base = new THREE.Mesh(new THREE.ShapeGeometry(plane), lambert(GROUND.base));
   base.rotation.x = -Math.PI / 2;
   base.position.y = Y.base;
   base.receiveShadow = true;
@@ -406,6 +418,12 @@ export function buildGround(context, campus) {
   }
 
   // yellow hatched boxes
+  // a yellow box with a cross through it
+  for (const h of G.HATCH_X || []) {
+    strip(B.yellow, [...h, h[0]], 0.14, Y.paving + 0.012);
+    strip(B.yellow, [h[0], h[2]], 0.14, Y.paving + 0.012);
+    strip(B.yellow, [h[1], h[3]], 0.14, Y.paving + 0.012);
+  }
   for (const h of G.HATCH) {
     strip(B.yellow, [...h, h[0]], 0.12, Y.mark);
     const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -414,7 +432,7 @@ export function buildGround(context, campus) {
   }
 
   // footpaths, aprons and plazas, each raised by a kerb
-  for (const f of G.FOOTPATHS) raised(f.paved ? B.paving : B.concrete, f.paved ? B.paving : B.concrete, f.p, f.w, 0, Y.path);
+  for (const f of G.FOOTPATHS) { const b = f.brick ? B.brick : f.paved ? B.paving : B.concrete; raised(b, b, f.p, f.w, 0, Y.path); }
   for (const c of G.CONCRETE) prism(B.concrete, B.concrete, c, 0, Y.path);
   // a concrete margin round every college building, so that lawns and paving meet the walls cleanly
   for (const ring of mapped) {
@@ -422,6 +440,17 @@ export function buildGround(context, campus) {
     if (line.length > 2) raised(B.concrete, B.concrete, [...line, line[0]], 1.2, 0, Y.path);
   }
   for (const p of G.PAVING) prism(B.paving, B.paving, p, 0, Y.paving);
+  for (const p of G.BRICK || []) prism(B.brick, B.brick, p, 0, Y.paving);
+  for (const p of G.SLABS || []) prism(B.slab, B.slab, p, 0, Y.paving);
+  // the square fountain: a stone kerb on a low platform, round a pool
+  for (const f of G.FOUNTAINS || []) {
+    const sq = (h) => [[-h, -h], [h, -h], [h, h], [-h, h]].map(([a, b]) => [f.at[0] + a * Math.cos(f.a) - b * Math.sin(f.a), f.at[1] + a * Math.sin(f.a) + b * Math.cos(f.a)]);
+    prism(B.slab, B.stone, sq(f.s / 2 + 0.9), Y.paving, Y.paving + 0.16);
+    const rim = sq(f.s / 2 - 0.2);
+    raised(B.stone, B.stone, [...rim, rim[0], rim[1]], 0.4, Y.paving + 0.16, 0.75);
+    prism(B.water, B.water, sq(f.s / 2 - 0.4), Y.paving + 0.16, 0.55);
+  }
+  for (const b of G.BENCHES || []) raised(B.stone, B.stone, [b.a, b.b], 0.55, 0, 0.48);
   for (const d of G.DISCS) {
     skirt(B.paving, disc(B.paving, d.at[0], d.at[1], d.r, Y.paving), 0, Y.paving);
     const seat = disc(B.concrete, d.at[0], d.at[1], 1.4, 0.45, 16);
@@ -547,15 +576,32 @@ export function buildGround(context, campus) {
     pitch: lambert(GROUND.pitch), allWeather: lambert(GROUND.allWeather), track: lambert(GROUND.track), lanes: lambert(GROUND.lanes),
     kerb: lambert(GROUND.kerb), asphalt: lambert(GROUND.asphalt), worn: lambert(GROUND.worn), white: lambert(GROUND.white),
     yellow: lambert(GROUND.yellow), blue: lambert(GROUND.blue), concrete: lambert(GROUND.concrete), paving: lambert(GROUND.paving),
+    brick: lambert(GROUND.brick), slab: lambert(GROUND.slab), stone: lambert(GROUND.stone),
     step: lambert(GROUND.step), hedge: lambert(GROUND.hedge), metal: lambert(GROUND.metal),
     net: lambert(GROUND.net, { transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }),
     glass: lambert(GROUND.glass, { transparent: true, opacity: 0.6 }),
     house: lambert(GROUND.house), big: lambert(GROUND.big),
   };
-  const casts = new Set(['hedge', 'metal', 'concrete']);
+  const casts = new Set(['hedge', 'metal', 'concrete', 'stone']);
   for (const n of names) {
     const m = B[n].mesh(mats[n], n, { cast: casts.has(n) });
     if (m) group.add(m);
+  }
+
+  // the stone crescent: a broken ring on a round pedestal, on a square plinth
+  for (const sc of G.SCULPTURES || []) {
+    const stone = lambert('#b9b6ad');
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.6), lambert('#9c9a93'));
+    plinth.position.set(sc.at[0], Y.paving + 0.04, sc.at[1]);
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), stone);
+    foot.position.set(sc.at[0], Y.paving + 0.3, sc.at[1]);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.2, 10, 24, Math.PI * 1.65), stone);
+    ring.position.set(sc.at[0], Y.paving + 1.38, sc.at[1]);
+    ring.rotation.set(0, sc.a || 0, Math.PI * 0.62);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.5, 5), stone);
+    fin.position.set(sc.at[0] - 0.55 * Math.cos(sc.a || 0), Y.paving + 1.7, sc.at[1] + 0.55 * Math.sin(sc.a || 0));
+    fin.rotation.z = 1.1;
+    for (const m of [plinth, foot, ring, fin]) { m.castShadow = m.receiveShadow = true; group.add(m); }
   }
 
   // ---- trees: the traced college trees, mapped trees, tree rows and a scatter through the woods ----
@@ -625,7 +671,18 @@ export function buildTrees(spots) {
   const r = kit.rng(7);
   const greens = ['#8fbf6f', '#7fb265', '#9ac77a', '#74a85d', '#88b96a'];
   const c = new THREE.Color();
-  spots.forEach(([x, z, h], i) => {
+  spots.forEach(([x, z, h, kind], i) => {
+    if (kind === 'cypress' || kind === 'conifer') {
+      // a dark evergreen: a short trunk under a tall, narrow crown (an Italian cypress), or a broad cone
+      const w = kind === 'cypress' ? h * 0.1 : h * 0.24;
+      m.compose(p.set(x, 0, z), q.identity(), s.set(0.7, 0.4, 0.7));
+      trunks.setMatrixAt(i, m);
+      q.setFromEuler(new THREE.Euler(0, r() * Math.PI * 2, 0));
+      m.compose(p.set(x, h * 0.5, z), q, s.set(w, h * 0.5, w));
+      crowns.setMatrixAt(i, m);
+      crowns.setColorAt(i, c.set(kind === 'cypress' ? '#3f6a3c' : '#4d7a48'));
+      return;
+    }
     const trunkH = h * 0.34;
     m.compose(p.set(x, 0, z), q.identity(), s.set(1, trunkH, 1));
     trunks.setMatrixAt(i, m);

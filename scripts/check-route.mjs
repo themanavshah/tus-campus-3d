@@ -57,7 +57,7 @@ const onRoad = (x, z) =>
 const onWalkway = (x, z) =>
   G.FOOTPATHS.some((f) => lineDist(x, z, f.p) <= f.w / 2 + EDGE) ||
   G.TRACKS.some((t) => lineDist(x, z, t.p) <= t.w / 2 + EDGE) ||
-  [...G.PAVING, ...G.CONCRETE].some((p) => inRing(x, z, p) || ringDist(x, z, p) <= EDGE) ||
+  [...G.PAVING, ...G.BRICK, ...G.SLABS, ...G.CONCRETE].some((p) => inRing(x, z, p) || ringDist(x, z, p) <= EDGE) ||
   G.DISCS.some((d) => Math.hypot(x - d.at[0], z - d.at[1]) <= d.r + EDGE);
 
 // ---- the curve, exactly as src/walk.js builds it ----
