@@ -1,5 +1,5 @@
 // Jumping while walking: tap Space for a 1 m hop, hold it for a second hop at the top (a double jump, 2 m).
-// update(dt) returns how far above the ground the walker is now, in metres. Upstream candidate.
+// update(dt) returns how far above the ground the walker is now, in metres.
 
 const GRAVITY = 25; // metres a second, per second
 const HOP = Math.sqrt(2 * GRAVITY * 1); // take-off speed for a 1 m hop; two hops reach 2 m
