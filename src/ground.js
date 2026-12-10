@@ -436,8 +436,8 @@ export function buildGround(context, campus) {
   for (const c of G.CONCRETE) prism(B.concrete, B.concrete, c, 0, Y.path);
   // a concrete margin round every college building, so that lawns and paving meet the walls cleanly
   for (const ring of mapped) {
-    const line = kit.inset(ring, -0.15);
-    if (line.length > 2) raised(B.concrete, B.concrete, [...line, line[0]], 1.2, 0, Y.path);
+    const line = kit.inset(ring, -0.35); // outwards from the wall, so that none of it shows indoors
+    if (line.length > 2) raised(B.concrete, B.concrete, [...line, line[0]], 0.8, 0, Y.path);
   }
   for (const p of G.PAVING) prism(B.paving, B.paving, p, 0, Y.paving);
   for (const p of G.BRICK || []) prism(B.brick, B.brick, p, 0, Y.paving);

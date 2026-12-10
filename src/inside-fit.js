@@ -679,37 +679,42 @@ export function createFittings(env) {
     const { dir, front, sa, sb, S, R0, GO, RISE, ROWS, row } = rake;
     const { u0, u1, v0, v1 } = sp.uv;
     const yOf = (k) => Fj.y - (ROWS - 1 - k) * RISE; // the floor of row k (-1: the stage end)
-    // the floor, in small squares at the height of the row they lie in, with a riser and a white edge at each step
+    // the floor, in small squares at the height of the row they lie in, cut along the curve where a row ends, with a
+    // riser and a white edge there
     const CELL = 0.25;
+    const out = ([u, v]) => Math.hypot(u - S[0], v - S[1]);
     for (let u = u0; u < u1; u += CELL) for (let v = v0; v < v1; v += CELL) {
-      const cu = u + CELL / 2, cv = v + CELL / 2;
-      if (!own(sp, Fj, cu, cv)) continue;
-      const k = row(cu, cv), y = yOf(k);
-      plain.quad(P(u, v + CELL, y), P(u + CELL, v + CELL, y), P(u + CELL, v, y), P(u, v, y), '#565b63', { k: (Math.floor(u / CELL) + Math.floor(v / CELL)) % 2 ? 0.98 : 1 });
-      for (const [du, dv] of [[CELL, 0], [0, CELL], [-CELL, 0], [0, -CELL]]) {
-        const nu = cu + du, nv = cv + dv;
-        if (!own(sp, Fj, nu, nv)) continue;
-        const kn = row(nu, nv);
-        if (kn >= k) continue; // the step down is drawn from the higher square
-        const yn = yOf(kn);
-        const a = du ? [u + (du > 0 ? CELL : 0), v] : [u, v + (dv > 0 ? CELL : 0)];
-        const b = du ? [a[0], v + CELL] : [u + CELL, a[1]];
-        plain.quad(P(a[0], a[1], yn), P(b[0], b[1], yn), P(b[0], b[1], y), P(a[0], a[1], y), '#4a4f57');
-        plain.quad(P(a[0], a[1], y), P(b[0], b[1], y), P(b[0], b[1], yn), P(a[0], a[1], yn), '#4a4f57');
-        const ia = [a[0] - du * 0.2, a[1] - dv * 0.2], ib = [b[0] - du * 0.2, b[1] - dv * 0.2];
-        plain.quad(P(a[0], a[1], y + 0.003), P(b[0], b[1], y + 0.003), P(ib[0], ib[1], y + 0.003), P(ia[0], ia[1], y + 0.003), '#eef0ee');
-        plain.quad(P(ia[0], ia[1], y + 0.003), P(ib[0], ib[1], y + 0.003), P(b[0], b[1], y + 0.003), P(a[0], a[1], y + 0.003), '#eef0ee');
+      if (!own(sp, Fj, u + CELL / 2, v + CELL / 2)) continue;
+      const cell = [[u, v + CELL], [u + CELL, v + CELL], [u + CELL, v], [u, v]], ks = cell.map(([a, b]) => row(a, b));
+      const k = Math.max(...ks), shade = { k: (Math.floor(u / CELL) + Math.floor(v / CELL)) % 2 ? 0.98 : 1 };
+      const floor = (pts, y) => { for (let i = 1; i + 1 < pts.length; i++) { const [a, b, c] = [pts[0], pts[i], pts[i + 1]].map((q) => P(q[0], q[1], y)); plain.quad(a, b, c, c, '#565b63', shade); } };
+      if (Math.min(...ks) === k) { floor(cell, yOf(k)); continue; }
+      // the step down into row k - 1 runs through this one
+      const r = R0 + (k - 0.5) * GO, upper = [], lower = [], edge = [];
+      cell.forEach((a, i) => {
+        const b = cell[(i + 1) % 4], da = out(a) - r, db = out(b) - r;
+        (da >= 0 ? upper : lower).push(a);
+        if (da >= 0 === db >= 0) return;
+        const t = da / (da - db), q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        for (const list of [upper, lower, edge]) list.push(q);
+      });
+      floor(upper, yOf(k)); floor(lower, yOf(k - 1));
+      if (edge.length !== 2) continue;
+      const [a, b] = edge, [ia, ib] = edge.map((q) => [q[0] + ((q[0] - S[0]) / out(q)) * 0.05, q[1] + ((q[1] - S[1]) / out(q)) * 0.05]), y = yOf(k), yn = yOf(k - 1);
+      for (const [p, q, i, j] of [[a, b, ia, ib], [b, a, ib, ia]]) {
+        plain.quad(P(...p, yn), P(...q, yn), P(...q, y), P(...p, y), '#4a4f57');
+        plain.quad(P(...p, y + 0.003), P(...q, y + 0.003), P(...j, y + 0.003), P(...i, y + 0.003), '#eef0ee');
       }
     }
-    // the stage, timber and purple panels on the front wall, and the screen
+    // the stage, timber and purple panels clear of the front wall's face, and the screen
     const sm = (sa + sb) / 2, yS = yOf(-1);
     box(Fj, front + dir * 0.12, front + dir * 2.8, sa + 0.6, sb - 0.6, yS - Fj.y, yS - Fj.y + 0.35, PAL.timberDark, { topHex: '#3d4048' });
     rect(Fj, Math.min(front, front + dir * 2.8), Math.max(front, front + dir * 2.8), sa + 0.6, sb - 0.6);
     const wy0 = yS - Fj.y, wy1 = CEIL - 0.15, PANEL = (sb - sa) / 7;
-    for (let i = 0; i < 7; i++) box(Fj, front + dir * 0.02, front + dir * 0.06, sa + i * PANEL + 0.02, sa + (i + 1) * PANEL - 0.02, wy0, wy1, i === 1 || i === 5 ? '#5c3f5e' : i % 2 ? '#9a6a3d' : '#b07c48');
+    for (let i = 0; i < 7; i++) box(Fj, front + dir * 0.09, front + dir * 0.13, sa + i * PANEL + 0.02, sa + (i + 1) * PANEL - 0.02, wy0, wy1, i === 1 || i === 5 ? '#5c3f5e' : i % 2 ? '#9a6a3d' : '#b07c48');
     const w = Math.min(3.0, (sb - sa) / 4);
-    box(Fj, front + dir * 0.06, front + dir * 0.1, sm - w - 0.1, sm + w + 0.1, 1.05, 3.25, PAL.frame);
-    box(Fj, front + dir * 0.1, front + dir * 0.12, sm - w, sm + w, 1.15, 3.15, '#f4f6f8');
+    box(Fj, front + dir * 0.13, front + dir * 0.17, sm - w - 0.1, sm + w + 0.1, 1.05, 3.25, PAL.frame);
+    box(Fj, front + dir * 0.17, front + dir * 0.19, sm - w, sm + w, 1.15, 3.15, '#f4f6f8');
     box(Fj, front + dir * 1.6, front + dir * 2.0, sa + 1.4, sa + 2.0, yS - Fj.y + 0.35, yS - Fj.y + 1.45, PAL.seatBack);
     // the rows: a long desk in front, blue seats behind, following an arc round the stage; an aisle up the middle
     for (let k = 0; k < ROWS; k++) {
