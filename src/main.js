@@ -170,6 +170,8 @@ const shown = new Set();
 const flats = new Map(); // building id -> its flat footprint, drawn while the building is switched off
 const shells = new Map(); // building id -> { group, model, building }
 const plans = new Map(); // building id -> [{ group, spacesMesh, spaceAt, labels, floor, y }]
+// Floors lie above every layer of the ground (Y in ground.js, up to 0.17), some of which run in under the walls.
+const FLOOR_LIFT = 0.18;
 let highlight = null, hoverMark = null, hoverSpace = null;
 // pins, tags, furniture and figures handed over by a page that embeds the map
 const overlay = createOverlay({ plans, changed: () => { sun.shadow.needsUpdate = true; if (ui) setLabels(); } });
@@ -179,7 +181,7 @@ function plansFor(id) {
     const { building, model } = shells.get(id);
     const list = building.floors.map((_, i) => {
       const plan = buildFloor(building, i);
-      plan.baseY = terrain.level(id) + (model.floorY?.[i] ?? i * (model.floorH || 4)) + 0.05;
+      plan.baseY = terrain.level(id) + (model.floorY?.[i] ?? i * (model.floorH || 4)) + FLOOR_LIFT;
       plan.group.position.y = plan.baseY;
       plan.group.visible = false;
       const decor = decorFor(building, i);
@@ -972,7 +974,7 @@ async function boot() {
       canvas,
       building,
       floorY: model.floorY,
-      baseY: base + 0.05,
+      baseY: base + FLOOR_LIFT,
       onChange: () => ui?.renderInside(it),
       onExit: (i) => stopInside({ door: it.entrances[i] }),
       onCut: () => { canvas.classList.remove('is-cut'); void canvas.offsetWidth; canvas.classList.add('is-cut'); },
