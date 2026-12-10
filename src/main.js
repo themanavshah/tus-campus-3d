@@ -743,7 +743,7 @@ function openDoors(door, base) {
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp,
   });
   hall.toneMapped = false;
-  const frame = new THREE.MeshLambertMaterial({ color: '#20262e', side: THREE.DoubleSide });
+  const frame = new THREE.MeshLambertMaterial({ color: door.frame || '#20262e', side: THREE.DoubleSide });
   const glass = new THREE.MeshLambertMaterial({ color: '#9cc3dd', transparent: true, opacity: 0.45, side: THREE.DoubleSide });
   quad(P(-half, 0.12, 0.02), P(half, 0.12, 0.02), P(half, 0.12, H), P(-half, 0.12, H), mask);
   g.children.at(-1).renderOrder = 10;
