@@ -23,6 +23,28 @@ It was built for HackAthlone, the NASA Space Apps Challenge event hosted at TUS 
 | ![The warm up track above the athletics hall](docs/arena-warm-up-gallery.png) | ![The Douglas Hyde Theatre](docs/main-theatre.png) |
 | The warm up track above the athletics hall | The Douglas Hyde Theatre |
 
+## HackAthlone version
+
+The `HackAthlone` branch sets the campus up for the weekend.
+
+| | |
+| --- | --- |
+| ![The campus at night, with the HackAthlone logo drawn in lights over the pitches](docs/hackathlone-night.jpg) | ![The registration desk in the Main Building foyer](docs/hackathlone-registration.jpg) |
+| The campus at night | Registration in the Main Building foyer |
+| ![Teams at work in Atrium U](docs/hackathlone-atrium.jpg) | ![The rocket and the logo on the front lawn](docs/hackathlone-lawn.jpg) |
+| Teams at work in Atrium U | The front lawn |
+
+- **Outdoors.** A castle arch at the Dublin Road gate, flags and banners along the path, a food truck by the Engineering Building and a village in front of the Arena.
+- **Indoors.** Registration, the Control Desk, the Opening Ceremony, meals, 33 rooms of the Engineering Building open and in use, and the Arena laid out for the event. Posters and room signs are on the walls.
+- **Tour.** Start the tour in the panel goes through the weekend in order. Every entry in the schedule and every place in the panel goes straight there.
+- **Night.** `N`, or the moon beside the compass.
+
+Links can open a place (`?hack=registration`), a stop of the tour (`?tour=3`) or the night (`?night=1`).
+
+`main` is the campus as it is. Everything for the event is in `src/hackathlone`, with a few short hooks elsewhere, so `main` can be merged into `HackAthlone` whenever it moves on. Nothing goes the other way.
+
+The posters, signs, banners and photos are packed onto a few sheets in `public/hackathlone` by `scripts/hackathlone-art.mjs`.
+
 ## Run it
 
 You need Node 20 or later and pnpm.
@@ -78,6 +100,7 @@ src/
   inside.js            walking inside a building
   inside-fit.js        what stands in the rooms
   overlay.js           pins and furniture from a page that embeds the map
+  hackathlone/         the HackAthlone version: rooms, people, banners, night, tour
   route.js, walk.js    the walk through the campus
   jump.js              jumping, on the walk and inside
 scripts/
@@ -87,6 +110,7 @@ scripts/
   check-inside.mjs     walks every interior and reports what it could not reach
   check-route.mjs      checks the walk stays on footpaths and crossings
   shot.mjs             screenshots of any view
+  hackathlone-art.mjs  posters, signs and banners for the HackAthlone version
 source/                the raw map, OpenStreetMap extract and LiDAR tiles
 public/data/           the data the page loads
 ```

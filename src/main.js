@@ -16,6 +16,7 @@ import { loadTerrain } from './terrain.js';
 import { createOverlay } from './overlay.js';
 import { trackFrame, TRACK } from './decor.js';
 import './styles.css';
+import { createHackathlone } from './hackathlone/index.js';
 
 const params = new URLSearchParams(location.search);
 // embed=1: the map sits inside another page, which has its own list of places, so the search and the building list go
@@ -160,6 +161,7 @@ const EXPLODE_GAP = 13;
 let campus, ui, terrain;
 const labels = new Labels(labelLayer, camera);
 let walk = null;
+let hack = null; // the HackAthlone set-up (src/hackathlone)
 const insides = new Map(); // building id -> the walk through its inside
 let insideNow = null; // the one being walked, or walked last
 let leaving = null; // { it, door } while gliding out through a doorway: its inside stays drawn until the camera is through
@@ -184,6 +186,7 @@ function plansFor(id) {
       plan.group.visible = false;
       const decor = decorFor(building, i);
       if (decor) plan.group.add(decor);
+      hack?.plan(building, plan);
       scene.add(plan.group);
       return plan;
     });
@@ -287,6 +290,7 @@ function setLabels() {
       onClick: () => selectBuilding(building.id),
     });
   }
+  if (!walk?.active && !inside && hack) items.push(...hack.pins());
   if (!walk?.active) for (const poi of campus.outdoor.pois) items.push({ kind: 'poi', text: poi.n, x: poi.at[0], y: terrain.heightAt(poi.at[0], poi.at[1]) + 1, z: poi.at[1], weight: 5e5, maxDist: 900 });
   if (inside) {
     const list = plansFor(state.building);
@@ -611,6 +615,8 @@ function clearOfUi(always) {
   if (always) {
     const hud = rect('.walk-hud');
     if (hud && hud.height) m.bottom = Math.max(m.bottom, h - hud.top + 22);
+    const card = rect('.hack-card'); // the tour
+    if (card && card.height && w > 720) m.left = card.right + 12;
     return m;
   }
   const panel = rect('.panel');
@@ -964,6 +970,7 @@ async function boot() {
   });
   api.walk = walk;
   api.camera = camera;
+  hack = await createHackathlone({ scene, camera, renderer, sun, terrain, campus, shells, controls, api });
   for (const [id, { building, model, base, group }] of shells) {
     if (!hasInside(id)) continue;
     const it = createInside({
@@ -973,6 +980,7 @@ async function boot() {
       building,
       floorY: model.floorY,
       baseY: base + 0.05,
+      extra: hack.inside(building),
       onChange: () => ui?.renderInside(it),
       onExit: (i) => stopInside({ door: it.entrances[i] }),
       onCut: () => { canvas.classList.remove('is-cut'); void canvas.offsetWidth; canvas.classList.add('is-cut'); },
@@ -1000,11 +1008,15 @@ async function boot() {
     stopInside,
     insideFloor: (i) => insideNow.goFloor(i),
     canWalkInside: (id) => insides.has(id),
+    extra: () => hack.panel(),
+    roomName: hack.roomName,
+    roomExtra: hack.roomButton,
     isShown: (id) => shown.has(id),
     setShown,
     walkJump: (i) => walk.jump(i),
     tilt: () => flyTo({ el: THREE.MathUtils.degToRad(readView().el > THREE.MathUtils.degToRad(75) ? 40 : 89), ms: 600 }),
   });
+  hack.start({ uiRoot, offFoot, startInside, startWalk, flyTo, setLabels, embed: EMBED });
   if (params.get('ui') === '0') ui.hide();
 
   // start-up state from the URL
@@ -1042,6 +1054,8 @@ async function boot() {
     startInside({ floor: num('if', 0), x: params.has('ix') ? num('ix', 0) : null, z: params.has('iz') ? num('iz', 0) : null, yaw: THREE.MathUtils.degToRad(num('iyaw', 0)) }, id);
     if (params.has('ipitch') && insideNow) insideNow.debug.st.pitch = THREE.MathUtils.degToRad(num('ipitch', 0));
   }
+
+  hack.open();
 
   window.addEventListener('resize', resize);
   renderer.setAnimationLoop(tick);
@@ -1094,6 +1108,7 @@ function tick(now) {
   }
   slideDoors(dt);
   previewInsides();
+  hack.update(dt);
   // wider lens on foot, map lens from above
   const fov = walkingInside() ? FOV_INSIDE : walk.active ? FOV_WALK : FOV_MAP;
   if (Math.abs(camera.fov - fov) > 0.05) {

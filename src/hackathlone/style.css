@@ -1,0 +1,86 @@
+/* The HackAthlone version of the map: the brand's blue, the weekend in the panel, the tour card, the pins. */
+:root { --blue: #0042a6; --blue-soft: #e8effb; --ink: #0b2350; --neon: #eafe07; }
+
+.hack-title { display: flex; align-items: center; gap: 10px; }
+.hack-title img { width: 40px; height: 40px; padding: 5px; border-radius: 10px; background: var(--blue); flex: none; object-fit: contain; }
+
+.hack-actions { display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px; margin-bottom: 16px; }
+.panel .hack-tour { margin: 0; background: var(--blue); }
+.panel .hack-tour:hover { background: var(--ink); }
+.hack-walk { height: 42px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.hack-walk:hover { border-color: var(--blue); color: var(--blue); }
+
+.hack-days { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #f1f4f9; }
+.hack-day { flex: 1; height: 32px; border: 0; border-radius: 8px; background: none; font-size: 13px; font-weight: 600; }
+.hack-day.is-on { background: #fff; color: var(--blue); box-shadow: 0 1px 3px rgba(11, 37, 69, 0.16); }
+.hack-times { list-style: none; margin: 6px -8px 18px; padding: 0; }
+.hack-time { width: 100%; display: flex; gap: 12px; align-items: baseline; padding: 7px 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+.hack-time:hover { background: var(--blue-soft); }
+.hack-at { flex: none; width: 40px; font-size: 13px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.hack-what { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 12.5px; color: var(--ink-soft); }
+.hack-what strong { font-size: 14px; font-weight: 600; color: var(--ink); }
+
+.hack-places { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+.hack-place { width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: 13px; font-weight: 600; line-height: 1.25; }
+.hack-place img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 10px; margin-bottom: 5px; background: #e8edf4; transition: filter 0.15s; }
+.hack-place:hover { color: var(--blue); }
+.hack-place:hover img { filter: brightness(1.06); }
+.hack-enter { margin-top: 12px; height: 38px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--blue); color: #fff; font-size: 13.5px; font-weight: 600; }
+.hack-enter:hover { background: var(--ink); }
+
+/* pins, and the names of the event's rooms on a plan */
+.label-room { text-align: center; line-height: 1.2; }
+.label-hack { display: flex; align-items: center; gap: 6px; padding: 4px 11px 4px 8px; border-radius: 999px; background: var(--blue); color: #fff; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 35, 96, 0.35), 0 0 0 1.5px #fff; cursor: pointer; }
+.label-hack::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--neon); }
+.label-hack:hover { background: var(--ink); }
+
+/* day and night */
+.hack-night { position: fixed; top: 24px; right: 88px; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--ink); }
+.hack-night:hover { color: var(--blue); }
+.hack-night svg { width: 21px; height: 21px; display: block; }
+.ui-hidden .hack-night, .ui-hidden .hack-card { display: none !important; }
+.is-night .credit { color: #b9c6e6; text-shadow: 0 0 3px #0b1430, 0 0 3px #0b1430; }
+.is-night .label-poi, .is-night .label-room, .is-night .label-amenity { color: #dfe8ff; text-shadow: 0 0 2px #0b1430, 0 0 3px #0b1430, 0 0 4px #0b1430; }
+
+/* the tour */
+.hack-card { position: fixed; left: 16px; bottom: 20px; width: 280px; display: none; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
+.is-walking .hack-card.is-on { display: block; }
+.hack-photo { display: block; width: 100%; height: 150px; object-fit: cover; background: #e8edf4; }
+.hack-text { padding: 13px 16px 0; }
+.hack-card h2 { margin: 0 0 3px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.hack-card p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }
+.hack-card .hack-when { font-weight: 600; color: var(--blue); }
+.hack-nav { display: flex; align-items: center; justify-content: space-between; padding: 11px 12px 12px; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.hack-step { width: 42px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; display: grid; place-items: center; color: var(--ink); }
+.hack-step svg { width: 20px; height: 20px; display: block; }
+.hack-step:hover { border-color: var(--blue); color: var(--blue); }
+.hack-step.is-next { background: var(--blue); border-color: var(--blue); color: #fff; }
+.hack-step.is-next:hover { background: var(--ink); border-color: var(--ink); }
+.hack-step:disabled { opacity: 0.3; pointer-events: none; }
+.hack-close { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); display: grid; place-items: center; color: var(--ink); }
+.hack-close:hover { color: var(--blue); }
+.hack-close svg { width: 15px; height: 15px; }
+@media (max-width: 1220px) { .hack-card { bottom: 190px; } }
+@media (max-width: 1220px) and (max-height: 760px) { .hack-photo { display: none; } }
+
+@media (max-width: 720px) {
+  .hack-title img { width: 28px; height: 28px; padding: 3px; border-radius: 7px; }
+  .panel:not(.has-building) .panel-body .hack-weekend { display: none; }
+  .hack-actions { display: flex; gap: 6px; margin: 0; }
+  .panel .hack-tour { display: flex; width: auto; height: 34px; padding: 0 14px 0 10px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+  .hack-walk { height: 34px; padding: 0 12px; border-radius: 999px; font-size: 13px; }
+  .hack-places { display: flex; gap: 6px; margin: 0; }
+  .hack-place { padding: 7px 12px; border-radius: 999px; background: #f3f6fa; white-space: nowrap; line-height: inherit; }
+  .hack-place img { display: none; }
+  .hack-night { top: 408px; right: 8px; width: 40px; height: 40px; border-radius: 12px; }
+  .is-walking .hack-night, .panel.has-building ~ .hack-night { top: 70px; border-radius: 50%; }
+  .panel.has-building ~ .hack-night { right: 68px; top: 16px; }
+  .hack-card { left: 8px; right: 8px; bottom: 166px; width: auto; border-radius: 14px; }
+  .is-walking .hack-card.is-on { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .hack-photo { display: none; }
+  .hack-text { padding: 10px 0 10px 12px; }
+  .hack-card h2 { font-size: 15px; }
+  .hack-card p:not(.hack-when) { display: none; }
+  .hack-nav { gap: 8px; padding: 8px 44px 8px 8px; }
+  .hack-close { top: 50%; margin-top: -15px; }
+}

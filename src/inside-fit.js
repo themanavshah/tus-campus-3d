@@ -19,7 +19,7 @@ const GYM_DARK = '#2b3038';
  * banked and where the terraces stand. Made before the model, because the
  * walker's height over the floor comes from it.
  */
-export function createTrack({ building, hall, toUV, toXZ, contains }) {
+export function createTrack({ building, hall, toUV, toXZ, contains, bare = false }) {
   const f = trackFrame(building);
   if (!f || !hall) return null;
   const { STRAIGHT, INNER, LANES, LANE, SPRINT_LANE } = TRACK;
@@ -105,7 +105,7 @@ export function createTrack({ building, hall, toUV, toXZ, contains }) {
 
     // ---- field events in the infield
     // long jump: a runway and a sand pit on each side of the sprint lanes
-    for (const s of [1, -1]) {
+    for (const s of bare ? [] : [1, -1]) {
       flat(s * -26, s * 12, s * 8.4, s * 9.62, 0.014, PAL.lane);
       for (const b of [8.4, 9.62]) flat(s * -26, s * 12, s * b - 0.025, s * b + 0.025, 0.021, '#ffffff');
       flat(s * 10.9, s * 11.1, s * 8.4, s * 9.62, 0.022, '#ffffff'); // the take off board
@@ -113,6 +113,7 @@ export function createTrack({ building, hall, toUV, toXZ, contains }) {
       for (const b of [7.6, 10.4]) boxT(s * 12, s * 21, s * b - 0.06, s * b + 0.06, 0, 0.05, '#f4f5f4');
       for (const a of [12, 21]) boxT(s * a - 0.06, s * a + 0.06, s * 7.6, s * 10.4, 0, 0.05, '#f4f5f4');
     }
+    if (!bare) {
     // high jump: the mat, two uprights and the bar
     boxT(25, 30, -13.6, -10.4, 0, 0.7, PAL.mat, { topHex: '#2a4f93' });
     rectT(25, 30, -13.6, -10.4);
@@ -125,11 +126,12 @@ export function createTrack({ building, hall, toUV, toXZ, contains }) {
     rectT(15.6, 21.6, 10.9, 15.7);
     for (const b of [11.3, 15.3]) boxT(15.9, 16.0, b - 0.05, b + 0.05, 0, 5.2, '#e9ecee');
     boxT(15.93, 15.97, 11.3, 15.3, 4.4, 4.43, '#f2c94c');
+    }
     // shot put: the circle and its stop board
     const ring = [];
-    for (let i = 0; i < 20; i++) { const t = (Math.PI * 2 * i) / 20; ring.push(f.w(-29 + Math.cos(t) * 1.07, -9.5 + Math.sin(t) * 1.07)); }
+    for (let i = 0; i < 20 && !bare; i++) { const t = (Math.PI * 2 * i) / 20; ring.push(f.w(-29 + Math.cos(t) * 1.07, -9.5 + Math.sin(t) * 1.07)); }
     plain.poly([ring], y + 0.016, '#c9c7c0');
-    boxT(-28.1, -27.9, -10.1, -8.9, 0, 0.1, '#f4f5f4');
+    if (!bare) boxT(-28.1, -27.9, -10.1, -8.9, 0, 0.1, '#f4f5f4');
 
     // ---- terraces with blue seats, and aisles between the blocks
     if (terraced) {
@@ -269,19 +271,20 @@ export function createFittings(env) {
       box(Fj, u + t - 0.2, u + t + 0.2, cv - 0.2, cv + 0.2, 0.42, 0.46, seat, { bottom: true });
       box(Fj, u + t - 0.2, u + t + 0.2, cv + s * 0.18, cv + s * 0.22, 0.46, 0.84, seat);
       box(Fj, u + t - 0.025, u + t + 0.025, cv - 0.025, cv + 0.025, 0, 0.42, PAL.frame, { top: false });
+      Fj.seats.push([u + t, cv, 0, -s]);
     }
     rect(Fj, u - 0.8, u + 0.8, v - 0.92, v + 0.92);
   };
 
-  const fit = {};
+  const fit = { tools: { box, rect, own, fits, nearDoor, blocked, grid, table } };
 
   fit.tables = (sp, Fj, doors) => {
     const big = sp.a > 500;
     for (const [u, v] of grid(sp, Fj, doors, { pu: big ? 4.2 : 3.4, pv: big ? 4.0 : 3.3, hu: 0.8, hv: 0.92, m: big ? 0.9 : 0.5, door: big ? 3.2 : 2.3 })) table(Fj, u, v);
   };
 
-  // a reception desk: its back to a wall, facing the main doors, off the line people walk
-  fit.desk = (sp, Fj, doors) => {
+  // where a reception desk goes: its back to a wall, facing the main doors, off the line people walk
+  const deskSpot = fit.tools.deskSpot = (sp, Fj, doors) => {
     const main = doors.find((d) => d.d.ext && d.d.w >= 1.5) || [...doors].sort((p, q) => q.d.w - p.d.w)[0];
     if (!main) return;
     const ways = doors.filter((d) => d !== main && d.d.a.walk && d.d.b.walk);
@@ -303,6 +306,10 @@ export function createFittings(env) {
         if (!best || score > best.score) best = { u, v, along, away, score };
       }
     }
+    return best;
+  };
+  fit.desk = (sp, Fj, doors) => {
+    const best = deskSpot(sp, Fj, doors);
     if (!best) return;
     const { u, v, along, away } = best;
     // (a across the desk towards the doors, c along it)
@@ -379,6 +386,7 @@ export function createFittings(env) {
       const sm = (sa + sb) / 2, w = Math.min(3.2, (sb - sa) / 2 - 1);
       box(Fj, front + dir * 0.1, front + dir * 0.16, sm - w - 0.12, sm + w + 0.12, 1.0, 3.3, PAL.frame);
       box(Fj, front + dir * 0.16, front + dir * 0.19, sm - w, sm + w, 1.1, 3.2, PAL.screen);
+      Fj.screens.push({ sp, u: front + dir * 0.2, v: sm, dir, y0: 1.1, y1: 3.2, w: w * 2 });
       box(Fj, front + dir * 1.5, front + dir * 2.0, sa + 1.6, sa + 2.25, 0.3, 1.38, PAL.seatBack);
     }
     const SEAT = 0.56;
@@ -394,6 +402,7 @@ export function createFittings(env) {
         if (Math.abs(c - vm) < 0.8 || !fits(sp, Fj, u, c, 0.3, SEAT / 2, 0.8) || nearDoor(doors, u, c, 1.8)) { flush(); continue; }
         box(Fj, u - 0.21, u + 0.21, c - 0.24, c + 0.24, 0.36, 0.46, PAL.chair);
         box(Fj, u + dir * 0.19, u + dir * 0.25, c - 0.24, c + 0.24, 0.3, 0.9, PAL.seatBack);
+        Fj.seats.push([u, c, -dir, 0]);
         if (!run) run = [v, v];
         run[1] = v + SEAT;
       }
