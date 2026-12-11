@@ -1188,8 +1188,8 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
           else if (r.kind === 'glass') glazing(Fj, ax, az, bx, bz, r.rise ? { bay: 2.4 } : undefined);
           else if (r.kind === 'glassAt') glazing(Fj, ax, az, bx, bz, { frame: cfg.frame || PAL.frame, bay: 1.2 });
           if (r.rise) toRoof(ax, az, bx, bz, y + CEIL, r.kind === 'glass');
-          // through the thickness of the floor above, so a stairwell shows no slot at each floor
-          if (j < top && r.kind && r.kind !== 'rail') plain.bar(ax - dx * (t / 2), az - dz * (t / 2), bx + dx * (t / 2), bz + dz * (t / 2), r.kind === 'glass' ? 0.1 : t, y + CEIL, y + H, r.kind === 'glass' ? PAL.frame : PAL.wall, { top: false });
+          // through the thickness of the floor above, so a stairwell shows no slot at each floor, but not quite to the top of it, where it would show as a thin line
+          if (j < top && r.kind && r.kind !== 'rail') plain.bar(ax - dx * (t / 2), az - dz * (t / 2), bx + dx * (t / 2), bz + dz * (t / 2), r.kind === 'glass' ? 0.1 : t, y + CEIL, y + H - 0.015, r.kind === 'glass' ? PAL.frame : PAL.wall, { top: false });
           else if (r.kind === 'rail') {
             // leave the head of an atrium stair open
             const l = r.t1 - r.t0, cuts = [];
@@ -1753,8 +1753,10 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     st.active = true;
     lastHop = 0; jumper.reset();
     st.pitch = 0;
-    if (x != null && z != null && floor != null && standAt(x, z, F[floor].y) != null) {
-      st.x = x; st.z = z; st.y = standAt(x, z, F[floor].y); st.yaw = yaw ?? 0;
+    // (a raked floor or a terrace may be more than a step away from the floor itself)
+    const at = x != null && z != null && floor != null ? standAt(x, z, F[floor].y) ?? (floor === 0 ? standAt(x, z, F[0].y + relief(x, z)) : null) : null;
+    if (at != null) {
+      st.x = x; st.z = z; st.y = at; st.yaw = yaw ?? 0;
     } else if (floor != null && floor !== exitDoor?.j && liftSpot(floor, exitDoor.mx, exitDoor.mz)) {
       const spot = liftSpot(floor, exitDoor.mx, exitDoor.mz);
       Object.assign(st, { x: spot.x, z: spot.z, y: F[floor].y, yaw: spot.yaw });
