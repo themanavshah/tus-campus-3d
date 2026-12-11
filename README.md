@@ -30,13 +30,15 @@ The `HackAthlone` branch sets the campus up for the event. The switch at the top
 | | |
 | --- | --- |
 | ![The campus at night, with the HackAthlone logo drawn in lights over the pitches](docs/hackathlone-night.jpg) | ![Registration in the front hall of the Main Building](docs/hackathlone-registration.jpg) |
-| The campus at night | Registration by the Douglas Hyde Theatre |
+| The campus at night | Registration by the Douglas Hyde Theatre in 2026 |
 | ![Teams at work in Atrium U](docs/hackathlone-atrium.jpg) | ![The rocket and the logo on the front lawn](docs/hackathlone-lawn.jpg) |
-| Teams at work in Atrium U | The front lawn |
+| Teams at work in Atrium U in 2026 | The front lawn |
+| ![Team tables and beds on the floor of the Arena, seen from the first floor](docs/hackathlone-2027-arena.jpg) | ![The stage in the Arena, seen from the seats](docs/hackathlone-2027-stage.jpg) |
+| Team tables in the Arena in 2027 | The stage in the Arena in 2027 |
 
-- **2026:** the event as it was, placed from the photos. Teams are in the Engineering Building, with the Control Desk inside its doors and the food truck outside. Registration, the ceremonies, the finals and the meals are in the Main Building.
-- **2027:** the plan. Registration, the control desks, the team tables and the stage are in the Arena. Teams still work in the Engineering Building, and judging and meals stay in the Main Building. The village in front of the Arena is an idea, not part of the plan.
-- **Both years:** a castle arch at the Dublin Road gate, flags and banners along the path, the rocket on the front lawn, drones and lights over the pitches, and posters and room signs on the walls.
+- **2026:** the event as it was, placed from the photos. Teams are in the Engineering Building, with the Control Desk inside its doors and the food truck outside. Registration, the ceremonies, the finals and the meals are in the Main Building, and the posters are on the walls of both.
+- **2027:** the plan, which puts nearly everything in the Arena. Registration is in the foyer. The hall has the control desks, the stage and a table for every team, with beds beside it. Upstairs are the mentor rooms, the workshops, the Event Control Room, the snacks and the partner stands. The Engineering Building keeps its labs, its makerspace and the sleeping areas, with a Control Desk inside the doors. Judging and meals stay in the Main Building. The village in front of the Arena is an idea, not part of the plan.
+- **Both years:** a castle arch at the Dublin Road gate, flags along the path, the rocket on the front lawn, drones and lights over the pitches, and signs at the doors of the rooms.
 - **Tour:** Start the tour in the panel goes through the places of that year in order. Every place in the panel goes straight there.
 - **Night:** `N`, or the moon beside the compass.
 

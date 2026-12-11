@@ -3,6 +3,7 @@
 // switches between day and night and between the years.
 
 import * as THREE from 'three';
+import { arenaPlan } from './arena.js';
 import { PLACES, TOURS, WEEKENDS } from './places.js';
 import { roomsOf } from './rooms.js';
 import { photo, view } from './art.js';
@@ -35,13 +36,13 @@ const rad = THREE.MathUtils.degToRad;
 const picture = (p) => (p.photo ? photo(p.photo) : p.view ? view(p.view) : null);
 
 // the rooms the event uses that are open on the campus anyway
-const ALSO = { engineering: ['W00'], main: ['Douglas Hyde Theatre', 'Student Canteen'], arena: ['Indoor Athletics Track'] };
+const ALSO = { engineering: ['W00'], main: ['Douglas Hyde Theatre', 'Student Canteen'], arena: ['Indoor Athletics Track', 'Mezzanine', 'Foyer'] };
 const ROOM_TINT = new THREE.Color('#8fb6ff');
 
 /** A room's name for the weekend, where it has one. */
 export const roomName = (id, space) => roomsOf(id)?.names?.[space?.n] || null;
 
-/** A floor plan: the rooms the event uses in blue, under the names they have for the weekend. */
+/** A floor plan: the rooms the event uses in blue, under the names they have for the weekend, and what stands in the Arena. */
 export function paintPlan(building, plan) {
   const rooms = roomsOf(building.id);
   if (!rooms || !plan.spacesMesh) return;
@@ -57,9 +58,11 @@ export function paintPlan(building, plan) {
     const name = roomName(building.id, l.space);
     if (!name) continue;
     l.text = name;
-    l.html = name.replace(/ (?=[A-Z]\d+$)/, '<br>'); // the room number on a line of its own
+    l.html = name.replace(/, | (?=[A-Z]\d+$)/, '<br>'); // the room's own name or number on a second line
     l.weight += 5000;
   }
+  const set = building.id === 'arena' && arenaPlan(building, building.floors.indexOf(plan.floor)); // (it is only used in 2027)
+  if (set) plan.group.add(set);
 }
 
 /**
@@ -77,7 +80,12 @@ export function createPanel(ctx, night, app) {
   function stand(id) {
     const p = PLACES[id];
     app.offFoot();
-    if (p.inside) { const [b, floor, x, z, deg] = p.inside; app.startInside({ floor, x, z, yaw: rad(deg) }, b); return; }
+    if (p.inside) {
+      const [b, floor, x, z, deg, up = 0] = p.inside;
+      app.startInside({ floor, x, z, yaw: rad(deg) }, b);
+      if (api.inside?.active) api.inside.debug.st.pitch = rad(up);
+      return;
+    }
     app.startWalk();
     if (p.stop != null) api.walk.jump(p.stop);
     else { const [x, z, deg] = p.walk; api.walk.startFree(x, terrain.heightAt(x, z) + 1.7, z, rad(deg), true); }

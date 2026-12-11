@@ -185,36 +185,6 @@ export function displayBoards(b, front, back) {
   const bw = 0.6, bh = bw * piece(back).ratio, y0 = y + h - bh - 0.12;
   b.picture(back, [bw / 2, y0, -0.03], [-bw / 2, y0, -0.03], [-bw / 2, y0 + bh, -0.03], [bw / 2, y0 + bh, -0.03]);
 }
-/** One side of a timber office built out from a wall: panels, a brass strip, a row of frosted windows. `sign`: a black plate over them; `door`: a door in it. */
-export function kiosk(b, w, { sign = false, door = false, bays = Math.max(1, Math.round(w / 0.8)) } = {}) {
-  const timber = '#8f4f2b', dark = '#743d20', light = '#a8643a';
-  b.box(0, 0, 0.06, w, 2.8, 0.12, timber);
-  b.box(0, 0, 0.07, w, 0.12, 0.16, '#33201a');
-  b.box(0, 2.18, 0.09, w + 0.04, 0.1, 0.22, dark); b.box(0, 2.7, 0.09, w + 0.04, 0.1, 0.24, dark);
-  const step = w / bays;
-  for (let i = 0; i < bays; i++) {
-    const x = (i + 0.5) * step - w / 2;
-    if (door && i === bays - 1) { b.box(x, 0.02, 0.125, step * 0.8, 2.1, 0.03, dark); b.box(x - step * 0.3, 1.0, 0.16, 0.03, 0.16, 0.04, '#c9a14a'); continue; }
-    b.box(x, 0.2, 0.125, step * 0.82, 0.72, 0.03, light);
-    b.box(x, 1.06, 0.125, step * 0.9, 1.06, 0.03, dark);
-    for (const k of [-1, 1]) b.quad([x + (k * step) / 4.6 - step * 0.19, 1.12, 0.142], [x + (k * step) / 4.6 + step * 0.19, 1.12, 0.142], [x + (k * step) / 4.6 + step * 0.19, 2.06, 0.142], [x + (k * step) / 4.6 - step * 0.19, 2.06, 0.142], '#a9ada0');
-  }
-  b.box(0, 0.98, 0.13, w, 0.05, 0.04, '#c9a14a');
-  if (sign) {
-    const x = -w * 0.24;
-    b.box(x, 2.34, 0.13, 1.36, 0.28, 0.04, C.ink);
-    for (const i of [0, 1, 2]) b.box(x - 0.55, 2.41 + i * 0.05, 0.152, 0.13, 0.025, 0.004, '#b49a5e');
-    b.box(x + 0.1, 2.52, 0.152, 0.92, 0.035, 0.004, '#e9e6dc'); b.box(x + 0.02, 2.43, 0.152, 0.76, 0.03, 0.004, '#b49a5e');
-  }
-}
-/** A bank of lockers, `w` long. */
-export function lockers(b, w, h = 1.8) {
-  b.shadow(0, 0, w + 0.1, 0.6);
-  b.box(0, 0, 0, w, h, 0.45, '#e6dcc0', { top: '#d8cdaf' });
-  const n = Math.round(w / 0.3);
-  for (let i = 1; i < n; i++) b.box(-w / 2 + (i * w) / n, 0.06, 0.226, 0.012, h - 0.1, 0.004, '#a89d80');
-  for (let r = 1; r < 4; r++) b.box(0, (r * h) / 4, 0.226, w - 0.06, 0.012, 0.004, '#a89d80');
-}
 /** A vending machine. */
 export function vending(b) {
   b.shadow(0, 0, 1.1, 0.95);
@@ -231,6 +201,16 @@ export function coffee(b, w = 2.2) {
   b.post(-w * 0.12, 0.75, -0.06, 0.15, 0.15, 0.42, C.steel); b.post(-w * 0.12, 1.17, -0.06, 0.1, 0.04, 0.06, C.dark);
   for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) b.post(w * 0.06 + i * 0.11, 0.75, -0.1 + k * 0.12, 0.034, 0.04, 0.3 - k * 0.16, CUPS[(i + k) % 5], { n: 7 });
   b.box(w * 0.36, 0.75, -0.02, 0.36, 0.06, 0.28, C.pale); for (let i = 0; i < 5; i++) b.ball(w * 0.36 - 0.12 + (i % 3) * 0.12, 0.84, -0.07 + Math.floor(i / 3) * 0.12, 0.055, '#c98a4a', { n: 6, m: 4 });
+}
+/** Bottles, cups and bowls of things to eat, on a table with its name on the front. */
+export function snacks(b, w = 2.2) {
+  desk(b, w, 'cloth-snacks');
+  for (let i = 0; i < 12; i++) { const x = -w * 0.42 + (i % 6) * 0.09, z = -0.2 + Math.floor(i / 6) * 0.1; b.post(x, 0.75, z, 0.033, 0.033, 0.2, ['#bfe0f2', '#f2c531', '#d9563a'][i % 3], { n: 6 }); b.post(x, 0.95, z, 0.014, 0.014, 0.05, C.white, { n: 5 }); }
+  for (let i = 0; i < 4; i++) {
+    const x = -w * 0.08 + i * 0.3, hex = ['#d9563a', '#e3b45a', '#8f4f2b', '#7d9a4c'][i];
+    b.post(x, 0.75, 0, 0.1, 0.14, 0.08, C.white, { n: 9, cap: false });
+    for (let k = 0; k < 5; k++) b.ball(x + Math.sin(k * 1.26) * 0.06, 0.82, Math.cos(k * 1.26) * 0.06, 0.05, hex, { n: 6, m: 4 });
+  }
 }
 /** Pizza boxes in stacks on a folding table; `high`: about how many to a stack. */
 export function pizzas(b, w = 1.8, high = 4) {
@@ -293,6 +273,100 @@ export const MACHINES = [
   // a router table cutting a sheet
   (b) => { b.shadow(0, 0, 2.4, 1.5); for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(sx * 1.0, 0, sz * 0.55, 0.12, 0.75, 0.12, C.dark); b.box(0, 0.75, 0, 2.3, 0.1, 1.35, C.grey, { top: '#d9b981' }); for (const s of [-1, 1]) b.box(0.3, 0.85, s * 0.66, 0.2, 0.5, 0.08, C.blue); b.box(0.3, 1.28, 0, 0.18, 0.16, 1.4, C.blue); b.box(0.3, 1.0, 0.1, 0.14, 0.3, 0.14, C.dark); },
 ];
+
+// ------------------------------------------------------------------ the rooms of the Arena
+/** An air mattress at (x, z), its pillow at the -z end, under a duvet; with someone asleep on it. */
+export function mattress(b, x, z, hex, { w = 0.56, l = 1.9, asleep = false } = {}) {
+  b.box(x, 0, z, w, 0.17, l, '#8497b3', { top: '#9fb1ca' });
+  b.box(x, 0.17, z - l / 2 + 0.2, w - 0.14, 0.09, 0.28, '#ffffff');
+  b.box(x, 0.17, z + 0.22, w - 0.02, 0.08, l - 0.5, hex);
+  b.box(x, 0.17, z - l / 2 + 0.52, w - 0.01, 0.1, 0.16, '#f7f8fa');
+  if (!asleep) return;
+  b.box(x, 0.25, z + 0.16, w - 0.2, 0.13, l - 0.62, hex); b.box(x, 0.38, z + 0.1, w - 0.34, 0.05, l - 0.9, hex);
+  b.ball(x, 0.33, z - l / 2 + 0.22, 0.11, '#d9a77e', { n: 7, m: 5 }); b.ball(x, 0.34, z - l / 2 + 0.16, 0.112, '#3a281c', { n: 7, m: 4 });
+}
+/** A couch to be seen to on, its head at the -z end. */
+export function couch(b) {
+  b.shadow(0, 0, 0.9, 2.1);
+  for (const x of [-0.26, 0.26]) for (const z of [-0.8, 0.8]) b.box(x, 0, z, 0.05, 0.55, 0.05, C.grey);
+  b.box(0, 0.55, 0, 0.68, 0.1, 1.9, '#1f5f78', { bottom: true });
+  b.quad([-0.27, 0.656, 0.9], [0.27, 0.656, 0.9], [0.27, 0.656, -0.5], [-0.27, 0.656, -0.5], '#f4f6f7'); // the paper on it
+  b.box(0, 0.65, -0.72, 0.46, 0.09, 0.3, '#ffffff');
+}
+/** A folding screen, `w` across. */
+export function privacy(b, w = 1.7) {
+  const n = 3, p = w / n;
+  for (let i = 0; i < n; i++) {
+    const x = (i - 1) * p, z = i % 2 ? 0.08 : -0.08;
+    b.quad([x - p / 2, 0.16, -z], [x + p / 2, 0.16, z], [x + p / 2, 1.8, z], [x - p / 2, 1.8, -z], '#cfe1ea');
+    for (const s of [-1, 1]) b.box(x + (s * p) / 2, 0, s * z, 0.03, 1.84, 0.03, C.steel);
+  }
+}
+/** A cabinet with the white cross on green. */
+export function firstAid(b) {
+  b.shadow(0, 0, 1, 0.6);
+  b.box(0, 0, 0, 0.9, 1.75, 0.4, '#eef1f4'); b.box(0, 0.06, 0.201, 0.012, 1.6, 0.004, C.grey);
+  b.box(0, 1.0, 0.203, 0.52, 0.52, 0.01, '#12805c');
+  for (const [w, h] of [[0.34, 0.11], [0.11, 0.34]]) b.box(0, 1.26 - h / 2, 0.21, w, h, 0.01, '#ffffff');
+}
+const CARTONS = ['#c79a63', '#b98a55', '#d8b07a', '#2f6bd1', '#e8edf3', '#8f4f2b'];
+/** Steel shelving `w` long with boxes on it. */
+export function rack(b, w = 1.8, seed = 0) {
+  b.shadow(0, 0, w + 0.1, 0.7);
+  for (const x of [-w / 2 + 0.03, w / 2 - 0.03]) for (const z of [-0.22, 0.22]) b.box(x, 0, z, 0.04, 2.05, 0.04, C.leg);
+  for (let r = 0; r < 4; r++) {
+    const y = 0.14 + r * 0.6;
+    b.box(0, y, 0, w, 0.03, 0.5, C.steel, { bottom: true });
+    for (let x = -w / 2 + 0.28, i = 0; x < w / 2 - 0.2; i++) {
+      const q = rnd(seed + r * 9 + i), bw = 0.3 + q * 0.18;
+      if (q > 0.12) b.box(x, y + 0.03, 0, bw, 0.2 + rnd(seed * 3 + i + r * 5) * 0.26, 0.4, CARTONS[Math.floor(rnd(seed * 7 + r * 3 + i) * 5.99)]);
+      x += bw + 0.06;
+    }
+  }
+}
+/** Boxes piled on a pallet. */
+export function pallet(b, seed = 0) {
+  b.shadow(0, 0, 1.3, 1.1);
+  b.box(0, 0, 0, 1.2, 0.14, 1.0, C.wood);
+  for (let y = 0; y < 2 + Math.floor(rnd(seed) * 2); y++) for (const x of [-0.29, 0.29]) for (const z of [-0.24, 0.24]) b.box(x, 0.14 + y * 0.36, z, 0.55, 0.35, 0.45, CARTONS[Math.floor(rnd(seed + y * 4 + x * 3 + z) * 2.99)]);
+}
+/** A bench to change on, its back to the wall, with hooks over it. */
+export function hooks(b, w = 1.9, seed = 0) {
+  for (const z of [-0.1, 0.06]) b.box(0, 0.42, z, w, 0.04, 0.13, C.wood, { bottom: true });
+  for (const s of [-1, 1]) b.box(s * (w / 2 - 0.2), 0, -0.02, 0.05, 0.42, 0.3, C.leg);
+  b.box(0, 1.6, -0.22, w, 0.12, 0.03, C.wood);
+  for (let i = 0; i < 6; i++) {
+    const x = ((i + 0.5) / 6 - 0.5) * w;
+    b.box(x, 1.62, -0.18, 0.03, 0.05, 0.07, C.steel);
+    if (rnd(seed + i) < 0.4) b.box(x, 0.95, -0.17, 0.3, 0.68, 0.07, ['#ffffff', '#7fa7e0', '#f2b437', '#9cc5a1'][Math.floor(rnd(seed * 3 + i) * 3.99)]); // a towel
+  }
+  if (rnd(seed + 40) < 0.6) b.box(0.3, 0, 0.02, 0.44, 0.26, 0.24, C.dark);
+}
+/** A shower, its back to the wall. */
+export function shower(b, w = 0.95) {
+  b.quad([-w / 2, 0, -0.5], [w / 2, 0, -0.5], [w / 2, 2.2, -0.5], [-w / 2, 2.2, -0.5], '#8fb6c6');
+  b.quad([-w / 2, 0.012, 0.5], [w / 2, 0.012, 0.5], [w / 2, 0.012, -0.5], [-w / 2, 0.012, -0.5], '#7aa3b5');
+  for (const s of [-1, 1]) b.box((s * w) / 2, 0.14, 0, 0.03, 1.86, 1.0, '#eef2f4');
+  b.box(0, 0.9, -0.47, 0.03, 1.1, 0.03, C.steel); b.beam([0, 2.0, -0.47], [0, 1.98, -0.22], 0.03, C.steel); b.post(0, 1.94, -0.2, 0.09, 0.07, 0.04, C.steel, { n: 8 });
+}
+/** A wall of panels to stand at, with the name on it. */
+export function popup(b, name, w = 2.4) {
+  b.shadow(0, 0, w + 0.3, 0.6);
+  b.box(0, 0.02, -0.03, w, 2.2, 0.16, C.blue);
+  const pw = Math.min(w - 0.1, 2.0 / piece(name).ratio), h = pw * piece(name).ratio;
+  b.poster(name, 0, 0.06 + (2.12 - h), 0.056, pw, h);
+}
+/** The same picture on the four sides of a box, hung on wires `up` metres long. */
+export function cube(b, name, w, up) {
+  const h = w * piece(name).ratio, r = w / 2;
+  for (const [a, c] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+    const p = (s, y) => [a * r + c * s * r, y, c * r - a * s * r];
+    b.picture(name, p(-1, 0), p(1, 0), p(1, h), p(-1, h));
+    b.beam([...p(1, h)], [...p(1, h + up)], 0.02, C.steel);
+  }
+  b.quad([-r, 0.01, -r], [r, 0.01, -r], [r, 0.01, r], [-r, 0.01, r], C.deep); b.quad([-r, h, r], [r, h, r], [r, h, -r], [-r, h, -r], C.deep);
+  for (const y of [0, h]) for (const s of [-1, 1]) { b.box(0, y - 0.02, s * r, w + 0.04, 0.04, 0.04, C.steel); b.box(s * r, y - 0.02, 0, 0.04, 0.04, w + 0.04, C.steel); }
+}
 
 // ------------------------------------------------------------------ big pieces
 /** A picture as large as fits on a screen `w` by `h`, the middle of its foot at (x, y, z). */

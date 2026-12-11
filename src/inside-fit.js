@@ -146,6 +146,7 @@ export function createTrack({ building, hall, toUV, toXZ, contains, bare = false
             const u = u0 + (i + 0.5) * 0.5;
             boxUV(plain, u - 0.21, u + 0.21, v - 0.2, v + 0.2, h + 0.38, h + 0.44, PAL.chair, { bottom: true });
             boxUV(plain, u - 0.21, u + 0.21, v + 0.2, v + 0.25, h + 0.44, h + 0.84, PAL.chair);
+            Fj.seats.push([u, v, 0, -1, h - y]);
           }
           boxUV(plain, u0, u0 + count * 0.5, v - 0.03, v + 0.03, h, h + 0.38, PAL.frame, { top: false });
           const a = toXZ(u0, v + 0.04), b = toXZ(u0 + count * 0.5, v + 0.04);
@@ -296,8 +297,8 @@ export function createFittings(env) {
     for (const [u, v] of grid(sp, Fj, doors, { pu: big ? 4.2 : 3.4, pv: big ? 4.0 : 3.3, hu: 0.8, hv: 0.92, m: big ? 0.9 : 0.5, door: big ? 3.2 : 2.3 })) table(Fj, u, v);
   };
 
-  // where a reception desk goes: its back to a wall, facing the main doors, off the line people walk
-  const deskSpot = fit.tools.deskSpot = (sp, Fj, doors) => {
+  // a reception desk: its back to a wall, facing the main doors, off the line people walk
+  fit.desk = (sp, Fj, doors) => {
     const main = doors.find((d) => d.d.ext && d.d.w >= 1.5) || [...doors].sort((p, q) => q.d.w - p.d.w)[0];
     if (!main) return;
     const ways = doors.filter((d) => d !== main && d.d.a.walk && d.d.b.walk);
@@ -319,10 +320,6 @@ export function createFittings(env) {
         if (!best || score > best.score) best = { u, v, along, away, score };
       }
     }
-    return best;
-  };
-  fit.desk = (sp, Fj, doors) => {
-    const best = deskSpot(sp, Fj, doors);
     if (!best) return;
     const { u, v, along, away } = best;
     // (a across the desk towards the doors, c along it)

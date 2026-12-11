@@ -60,6 +60,13 @@ const lamp = (dow, num, what) => `<div class="p lamp"><i class="stars"></i><span
 const flag = (cls, logo) => `<div class="p flag ${cls}"><div class="mark">${logo}</div><b><span>HackAthlone</span></b></div>`;
 const hang = (title, ic) => `<div class="p hang"><span class="dot">${icon(ic)}</span><b>${title}</b></div>`;
 
+// the plan for 2027: zone letters over the team tables, signs for the Arena's rooms, the way to it, and a guide to the labs
+const letter = (l) => `<div class="p letter"><i class="stars"></i><b>${l}</b></div>`;
+const door = (title, line, ic, hex) => `<div class="p door"><div class="logos">${HACK_L}${APPS_L}</div><div class="card" style="background:${hex}"><span class="dot">${icon(ic)}</span><b>${title}</b>${line ? `<em>${line}</em>` : ''}</div>${WALL(17, '#0042a6')}</div>`;
+const way = (right) => `<div class="p way ${right ? '' : 'left'}"><i class="stars"></i><div class="logos">${HACK}${APPS}</div><span class="dot">${icon('rocket')}</span><b>Hackathon<br>Venue</b><em>International Arena</em><svg class="arrow" viewBox="0 0 100 60"><path d="${right ? 'M0 20h60V0l40 30-40 30V40H0Z' : 'M100 20H40V0L0 30l40 30V40h60Z'}" fill="#eafe07"/></svg>${WALL(27)}</div>`;
+const GUIDE = `<div class="p guide"><i class="stars"></i><div class="logos">${HACK}${APPS}</div><h1>Engineering Building</h1>${[['bed-double', 'Second floor', 'Sleeping areas'], ['flask-conical', 'First floor', 'Labs, mentor room and pantry'], ['wrench', 'Ground floor', 'Control Desk, workspaces, makerspace and workshops']].map(([ic, floor, what]) => `<div class="row"><span class="dot">${icon(ic)}</span><p><b>${floor}</b>${what}</p></div>`).join('')}${WALL(27)}</div>`;
+const PLAIN = `<div class="p plain"><i class="stars"></i>${HACK}${APPS}${WALL(31)}</div>`;
+
 const codeLines = () => {
   const c = ['#eafe07', '#9db9e6', '#ff883e', '#7fe0b0', '#d3e1f6'];
   let s = '', seed = 11;
@@ -149,6 +156,24 @@ const SHEETS = {
       ['hang-control', 340, 128, hang('Control Desk', 'circle-help')],
     ],
   },
+  plan: {
+    w: 2048, h: 1536,
+    items: [
+      ['slide-plain', 1000, 563, PLAIN],
+      ['guide', 900, 563, GUIDE],
+      ...[...'ABCDEFGH'].map((l) => [`letter-${l}`, 240, 240, letter(l)]),
+      ['door-showers', 240, 340, door('Showers', 'Changing rooms', 'door-open', '#a3d4dc')],
+      ['door-aid', 240, 340, door('First Aid', 'Medical Room', 'hand-helping', '#ff9d7a')],
+      ['door-stores', 240, 340, door('Stores', 'Merch, kit and food', 'shirt', '#ffd97a')],
+      ['door-control', 240, 340, door('Event Control', 'Operations, radios, IT and live stream', 'monitor', '#b9c9ee')],
+      ['door-mentors', 240, 340, door('Mentor Room', '', 'users', '#7fc9b8')],
+      ['door-workshops', 240, 340, door('Workshops', '', 'presentation', '#c9e07d')],
+      ['dir-arena-right', 420, 297, way(true)], ['dir-arena-left', 420, 297, way(false)],
+      ['cloth-support', 520, 160, cloth('Support desk', 'life-buoy')],
+      ['cloth-snacks', 520, 160, cloth('Snacks and drinks', 'coffee')],
+      ['cloth-partners', 520, 160, cloth('Partners', 'building-2')],
+    ],
+  },
   outside: {
     w: 2048, h: 2048,
     items: [
@@ -229,6 +254,21 @@ body { position: relative; overflow: hidden; background: #0042a6; }
 .arch { display: flex; align-items: center; justify-content: center; gap: 3cqw; } .arch .hack { height: 78cqh; } .arch b { font: 900 40cqh/1 Overpass; letter-spacing: -0.03em; position: relative; padding-top: 6cqh; white-space: nowrap; }
 .truck { background: #1c2250; display: grid; place-items: center start; padding-left: 5cqw; } .truck b { font: 900 60cqh/1 Overpass; letter-spacing: -0.02em; padding-top: 8cqh; color: #f2c46b; }
 .arrow { background: #0042a6; }
+/* the plan for 2027 */
+.letter { display: grid; place-items: center; border: 4cqw solid #fff; } .letter b { position: relative; font: 900 84cqh/1 Overpass; letter-spacing: -0.03em; padding-top: 14cqh; color: #eafe07; }
+.logos { position: relative; display: flex; align-items: center; gap: 3cqw; }
+.door { background: #fff; color: #111; } .door .logos { justify-content: center; height: 15cqh; } .door .logos .hack { height: 9cqh; } .door .logos .apps { height: 7cqh; }
+.door .card { position: absolute; left: 7cqw; right: 7cqw; top: 15cqh; bottom: 14cqh; padding: 8cqw; display: flex; flex-direction: column; justify-content: center; }
+.door .dot { width: 22cqw; height: 22cqw; background: #fff; } .door .icon { width: 12cqw; }
+.door b { margin-top: 7cqw; font: 900 15cqw/0.98 Overpass; letter-spacing: -0.03em; } .door em { margin-top: 3cqw; font: 700 7cqw/1.15 Overpass; font-style: normal; } .door .wall { height: 11cqh; }
+.way { padding: 6cqw 5cqw; } .way .hack { height: 9cqh; } .way .apps { height: 8cqh; } .way .dot { position: relative; width: 12cqh; height: 12cqh; margin-top: 9cqh; } .way .icon { width: 6.4cqh; }
+.way b { display: block; position: relative; margin-top: 3cqh; font: 900 13.6cqh/0.94 Overpass; letter-spacing: -0.02em; } .way em { display: block; position: relative; margin-top: 2.4cqh; font: 800 7.6cqh/1 Overpass; color: #eafe07; white-space: nowrap; }
+.way svg.arrow { position: absolute; background: none; right: 6cqw; top: 36cqh; width: 29cqw; } .way .wall { height: 15cqh; }
+.way.left { padding-left: 45cqw; } .way.left svg.arrow { right: auto; left: 6cqw; }
+.guide { padding: 4.4cqw 5cqw; } .guide .hack { height: 10cqh; } .guide .apps { height: 8cqh; } .guide h1 { position: relative; margin: 5cqh 0 4.6cqh; font: 900 13.4cqh/1 Overpass; letter-spacing: -0.03em; }
+.guide .row { position: relative; display: flex; align-items: center; gap: 3cqw; margin-bottom: 3.2cqh; } .guide .dot { width: 12.6cqh; height: 12.6cqh; } .guide .icon { width: 7cqh; }
+.guide p { font: 700 5.2cqh/1.15 Overpass; white-space: nowrap; } .guide p b { display: block; font: 900 6.4cqh/1.1 Overpass; color: #eafe07; } .guide .wall { height: 12cqh; }
+.plain { display: grid; place-items: center; align-content: center; gap: 6cqh; } .plain .hack { position: relative; height: 44cqh; } .plain .apps { position: relative; height: 13cqh; margin-bottom: 8cqh; } .plain .wall { height: 15cqh; }
 /* laptops and whiteboards */
 .lap.code { background: #111a2c; padding: 5cqh 5cqw; } .lap.code p { display: flex; gap: 2cqw; margin-bottom: 2.1cqh; } .lap.code u { height: 3.1cqh; border-radius: 2cqh; }
 .lap svg { width: 100%; height: 100%; display: block; } .lap.slides > div { position: absolute; inset: 0; display: grid; place-items: center; } .lap.slides .hack { height: 78cqh; }

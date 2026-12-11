@@ -106,52 +106,57 @@ export function createOutside({ scene, terrain }) {
     [-25.7, -38, 2.4], [-26, -50, 2.4], [-33.4, -62.2, 2.4], [-50, -66.6, 2.4], [-68, -62.6, 2.4],
   ].forEach(([x, z, off], i) => { const q = alongRoute(x, z, off); post(q.x, q.z, -q.t.x, -q.t.z, { 2026: days[i % 3], 2027: plain[i % 2] }); });
 
-  // ------------------------------------------------------------------ the Main Building
+  // ------------------------------------------------------------------ the Main Building, in 2026
+  on(2026);
   for (const u of [14, 46]) onFacade('main', 'wide', -8 + 0.9423 * u - 0.3348 * 0.08, 86.4 + 0.3348 * u + 0.9423 * 0.08, -0.3348, 0.9423, 4.86, 8.2);
   at(-22.6, 91.2, -0.33, 0.94); P.flag(b, 'flag-blue', 4.2);
   // the front doors, with registration just inside them
-  on(2026);
   at(-20.6, 91.4, -0.25, 0.97); P.rollup(b, 'roll-registration');
   line(-15.3, 91.6, -0.3348, 0.9423, 4);
   someone(-21.4, 95, 0.6, 0.8, { wear: 'team', point: true });
-  on('always');
-  chat(-25.4, 95.2, 3); chat(-40.4, 92.4, 2); chat(-49.2, 91.6, 3);
   // the court on the east side
   onFacade('main', 'wide', 61.64, 74, 0.94, 0.34, 4.1, 6);
   for (const [x, z, name] of [[80.6, 59.9, 'flag-blue'], [80.4, 67.4, 'flag-white'], [65.2, 71.4, 'flag-white'], [63.6, 76.4, 'flag-blue']]) { at(x, z, 0.8, -0.6); P.flag(b, name, 4.2); }
   at(73.3, 81.2, -0.943, -0.333); P.backdrop(b, 4); near(-0.5, 1.2, 0.2); near(0.35, 1.25, -0.15);
   at(66.2, 79.2, 0.55, -0.83); P.rollup(b, 'roll-hosts');
   at(69.7, 60.2, 0.4, 0.92); gazebo('cloth-volunteers', 2);
-  chat(79.6, 69.4, 3); chat(66.8, 66.6, 4); chat(72.4, 57.6, 3);
+  chat(-25.4, 95.2, 3); chat(79.6, 69.4, 3); chat(66.8, 66.6, 4); chat(72.4, 57.6, 3);
   festoon([[63.3, 5, 69.6], pole(74.4, 62.2), [66.6, 5, 53.6]], 0.8);
+  on('always');
+  chat(-40.4, 92.4, 2); chat(-49.2, 91.6, 3);
 
   // ------------------------------------------------------------------ the Engineering Building
   onFacade('engineering', 'wide', -92.6, -102.46, 1, -0.03, 13.35, 8);
-  for (const [u, name] of [[15.9, 'facade-blue'], [54.35, 'facade-white'], [92.7, 'facade-blue']]) onFacade('engineering', name, -91.2 - 0.03135 * u - 0.1, -57.5 - 0.99951 * u, 1, -0.03, 12.2, 4);
-  for (const [v, name] of [[5, 'facade-blue'], [13, 'facade-white'], [21, 'facade-blue']]) onFacade('engineering', name, -91.2 - 0.99951 * v, -57.65 + 0.03135 * v, 0.03, 1, 10.9, 3.6);
   at(-91.4, -98.9, 1, 0); P.flag(b, 'flag-blue', 4.2);
   at(-91.6, -107.3, 1, 0); P.flag(b, 'flag-white', 4.2);
+  chat(-90.8, -78.2, 3);
+  on(2026);
+  for (const [u, name] of [[15.9, 'facade-blue'], [54.35, 'facade-white'], [92.7, 'facade-blue']]) onFacade('engineering', name, -91.2 - 0.03135 * u - 0.1, -57.5 - 0.99951 * u, 1, -0.03, 12.2, 4);
+  for (const [v, name] of [[5, 'facade-blue'], [13, 'facade-white'], [21, 'facade-blue']]) onFacade('engineering', name, -91.2 - 0.99951 * v, -57.65 + 0.03135 * v, 0.03, 1, 10.9, 3.6);
   at(-85.3, -60.9, 1, 0.1); P.direction(b, 'dir-engineering-right', 1.15);
   at(-92.3, -117.4, 1, -0.03); P.backdrop(b, 4.2);
   // the food truck across the north end of the path, and its queue back down the path
-  on(2026);
   at(-91.7, -169.6, 0, 1); P.truck(b);
   { const [x, y, z] = b.at(-0.3, 2.3, 1.6); lamps.push({ x, y, z, size: 3, pool: 6, hex: '#ffcf8a' }); }
   for (const x of [-0.9, 0.2]) near(x, 0.3, 0, { wear: 'warm' }).y += 0.78;
   for (let i = 0; i < 11; i++) near(-1.2 + (i % 6) * 0.75 + crowd.rand() * 0.25, 2.3 + Math.floor(i / 6) * 0.85 + crowd.rand() * 0.2, Math.PI + (crowd.rand() - 0.5) * 0.5, { pack: crowd.rand() < 0.5 });
   line(-89.4, -164.2, 0.03, 1, 17);
   chat(-93.2, -158.4, 3); chat(-92.6, -149.6, 2);
-  on('always');
-  chat(-91.4, -133.8, 3); chat(-90.6, -140.5, 2); chat(-91.2, -94.2, 2); chat(-90.8, -78.2, 3);
+  chat(-91.4, -133.8, 3); chat(-90.6, -140.5, 2); chat(-91.2, -94.2, 2);
   festoon([[-91.6, 10.1, -76], pole(-86.4, -84.6, 4.6), [-92.2, 10.3, -92.6], pole(-86.1, -99, 4.6), [-92.6, 10.3, -107.6], pole(-86.5, -116, 4.6), [-93.2, 10.3, -123]], 0.8);
 
   // ------------------------------------------------------------------ the Arena and its village
   on(2027);
   for (const [x, z, nx, nz, name] of [[-17.58, -16.58, -0.84, 0.54, 'facade-white'], [-11.1, -9.3, -0.71, 0.71, 'facade-blue'], [-1.98, -3.76, -0.42, 0.91, 'facade-white']]) onFacade('arena', name, x, z, nx, nz, 9.2, 3);
   onFacade('arena', 'wide', 119.6, -3.85, 0.11, 0.99, 5.9, 8);
+  // the way to it from the route, and its doors, with registration just inside them
+  { const q = alongRoute(-27, -24, 2); at(q.x, q.z, -q.t.x, -q.t.z); P.direction(b, 'dir-arena-right', 1.15); }
+  at(108.6, -1.2, 0.06, 1); P.rollup(b, 'roll-registration');
+  line(112.1, -0.4, 0.06, 1, 5);
+  someone(107.8, 0.6, 0.5, 1, { wear: 'team', point: true });
   at(70.4, -3.7, 0.06, 1); screen('backdrop', 6);
   for (let i = 0; i < 16; i++) { const x = 66.4 + (i % 6) * 1.5 + crowd.rand() * 0.5, z = -0.4 + Math.floor(i / 6) * 0.75; someone(x, z, 70.4 - x, -3.7 - z, {}); }
-  for (const [x, z, cloth, hex] of [[63.6, 8.1, 'cloth-food', C.blue], [69.4, 9.7, 'cloth-registration', C.white], [75.2, 11.2, 'cloth-volunteers', C.blue]]) { at(x, z, 0.24, -0.97); gazebo(cloth, 3, hex); }
+  for (const [x, z, cloth, hex] of [[63.6, 8.1, 'cloth-food', C.blue], [69.4, 9.7, 'cloth-help', C.white], [75.2, 11.2, 'cloth-volunteers', C.blue]]) { at(x, z, 0.24, -0.97); gazebo(cloth, 3, hex); }
   for (const [x, z] of [[84.6, 8.6], [88.8, 9.4], [92.8, 8.8], [96.8, 10.2]]) tableOf(x, z);
   const row = [pole(58.4, 6.4), pole(66.6, 10.6), pole(79.6, 11.4), pole(90.6, 12.2), pole(100.6, 11.6)];
   festoon([[57, 6.8, -5.2], row[0], [64.4, 6.6, -6.2], row[1], [74, 8, -6.7], row[2], [84, 8, -4.4], row[3], [95, 8, -4.6], row[4]], 0.9);
