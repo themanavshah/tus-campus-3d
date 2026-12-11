@@ -1196,8 +1196,8 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
           else if (r.kind === 'glass') glazing(Fj, ax, az, bx, bz, r.rise ? { bay: 2.4 } : undefined);
           else if (r.kind === 'glassAt') glazing(Fj, ax, az, bx, bz, { frame: cfg.frame || PAL.frame, bay: 1.2 });
           if (r.rise) toRoof(ax, az, bx, bz, y + CEIL, r.kind === 'glass');
-          // through the thickness of the floor above, so a stairwell shows no slot at each floor
-          if (j < top && r.kind && r.kind !== 'rail') plain.bar(ax - dx * (t / 2), az - dz * (t / 2), bx + dx * (t / 2), bz + dz * (t / 2), r.kind === 'glass' ? 0.1 : t, y + CEIL, y + H, r.kind === 'glass' ? PAL.frame : PAL.wall, { top: false });
+          // through the thickness of the floor above, so a stairwell shows no slot at each floor, but not quite to the top of it, where it would show as a thin line
+          if (j < top && r.kind && r.kind !== 'rail') plain.bar(ax - dx * (t / 2), az - dz * (t / 2), bx + dx * (t / 2), bz + dz * (t / 2), r.kind === 'glass' ? 0.1 : t, y + CEIL, y + H - 0.015, r.kind === 'glass' ? PAL.frame : PAL.wall, { top: false });
           else if (r.kind === 'rail') {
             // leave the head of an atrium stair open
             const l = r.t1 - r.t0, cuts = [];
