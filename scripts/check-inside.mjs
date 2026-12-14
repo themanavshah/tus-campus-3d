@@ -2,7 +2,8 @@
 //
 //   node scripts/check-inside.mjs [engineering] [main] [arena] [--plans <folder>]
 //
-// The dev server must be running (pnpm dev, port 5187). For each building it
+// The dev server must be running (pnpm dev, port 5187). QUERY adds to the address
+// of the page (QUERY=year=2027 for the HackAthlone plan). For each building it
 // starts at every open outside door and floods outwards with the real walker (the
 // same collision and stair code as the page), then prints how much floor it
 // reached on each level, every staircase and whether it could be climbed, and
@@ -18,6 +19,7 @@ const argv = process.argv.slice(2);
 const plansAt = argv.includes('--plans') ? argv.splice(argv.indexOf('--plans'), 2)[1] : null;
 const ids = argv.filter((a) => !a.startsWith('--'));
 if (!ids.length) ids.push('engineering', 'main', 'arena');
+const QUERY = process.env.QUERY ? `&${process.env.QUERY}` : '';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
 const giveUp = setTimeout(() => { browser.close().finally(() => process.exit(2)); }, 480000);
@@ -28,7 +30,7 @@ try {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   for (const id of ids) {
-    await page.goto(`http://localhost:5187/?inside=${id}&ui=0&labels=0`, { waitUntil: 'load' });
+    await page.goto(`http://localhost:5187/?inside=${id}&ui=0&labels=0${QUERY}`, { waitUntil: 'load' });
     await page.waitForFunction('window.__campus && window.__campus.ready === true', null, { timeout: 60000 });
     const out = await page.evaluate((wantPlans) => {
       const inside = window.__campus.inside;

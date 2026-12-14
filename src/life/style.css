@@ -1,0 +1,76 @@
+/* The campus in use: the places and the tour in the panel, the tour card, the pins, night.
+   From Manav Shah's HackAthlone styles (src/hackathlone/style.css), in the map's own colours. */
+
+.life-actions { display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px; margin-bottom: 16px; }
+.panel .life-tour { margin: 0; }
+.life-walk { height: 42px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.life-walk:hover { border-color: var(--blue); color: var(--blue); }
+
+.life-places { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+.life-place { width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: 13px; font-weight: 600; line-height: 1.25; }
+.life-place img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 10px; margin-bottom: 5px; background: #e8edf4; transition: filter 0.15s; }
+.life-place:hover { color: var(--blue); }
+.life-place:hover img { filter: brightness(1.06); }
+.life-enter { margin-top: 12px; height: 38px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--ink); color: #fff; font-size: 13.5px; font-weight: 600; }
+.life-enter:hover { background: var(--blue); }
+
+.life-key { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 12.5px; color: var(--ink-soft); }
+.life-key li { display: flex; align-items: center; gap: 7px; }
+.life-swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(11, 37, 69, 0.12); }
+
+/* pins */
+.label-life { display: flex; align-items: center; gap: 6px; padding: 4px 11px 4px 8px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(11, 37, 69, 0.35), 0 0 0 1.5px #fff; cursor: pointer; }
+.label-life::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #5fd1c2; }
+.label-life:hover { background: var(--blue); }
+
+/* day and night */
+.life-night { position: fixed; top: 24px; right: 88px; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--ink); }
+.life-night:hover { color: var(--blue); }
+.life-night svg { width: 21px; height: 21px; display: block; }
+.ui-hidden .life-night, .ui-hidden .life-card, .is-embed .life-night { display: none !important; }
+.is-night .credit { color: #b9c6e6; text-shadow: 0 0 3px #0b1430, 0 0 3px #0b1430; }
+.is-night .label-poi, .is-night .label-room, .is-night .label-amenity { color: #dfe8ff; text-shadow: 0 0 2px #0b1430, 0 0 3px #0b1430, 0 0 4px #0b1430; }
+
+/* the tour */
+.life-card { position: fixed; left: 16px; bottom: 20px; width: 280px; display: none; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
+.is-walking .life-card.is-on { display: block; }
+.life-photo { display: block; width: 100%; height: 150px; object-fit: cover; background: #e8edf4; }
+.life-text { padding: 13px 16px 0; }
+.life-card h2 { margin: 0 0 3px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.life-card p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }
+.life-card .life-credit { margin-top: 4px; font-size: 11px; }
+.life-credit a { color: inherit; }
+.life-nav { display: flex; align-items: center; justify-content: space-between; padding: 11px 12px 12px; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.life-step { width: 42px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; display: grid; place-items: center; color: var(--ink); }
+.life-step svg { width: 20px; height: 20px; display: block; }
+.life-step:hover { border-color: var(--blue); color: var(--blue); }
+.life-step.is-next { background: var(--ink); border-color: var(--ink); color: #fff; }
+.life-step.is-next:hover { background: var(--blue); border-color: var(--blue); }
+.life-step:disabled { opacity: 0.3; pointer-events: none; }
+.life-close { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); display: grid; place-items: center; color: var(--ink); }
+.life-close:hover { color: var(--blue); }
+.life-close svg { width: 15px; height: 15px; }
+@media (max-width: 1220px) { .life-card { bottom: 190px; } }
+@media (max-width: 1220px) and (max-height: 760px) { .life-photo { display: none; } }
+
+@media (max-width: 720px) {
+  .life-actions { display: flex; gap: 6px; margin: 0; }
+  .panel .life-tour { display: flex; width: auto; height: 34px; padding: 0 14px 0 10px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+  .life-walk { height: 34px; padding: 0 12px; border-radius: 999px; font-size: 13px; }
+  .life-places { display: flex; gap: 6px; margin: 0; }
+  .life-place { padding: 7px 12px; border-radius: 999px; background: #f3f6fa; white-space: nowrap; line-height: inherit; }
+  .life-place img { display: none; }
+  .panel:not(.has-building) .panel-body .life-keybox { display: none; }
+  .life-night { top: 408px; right: 8px; width: 40px; height: 40px; border-radius: 12px; }
+  .is-walking .life-night, .panel.has-building ~ .life-night { top: 70px; border-radius: 50%; }
+  .panel.has-building ~ .life-night { right: 68px; top: 16px; }
+  .life-card { left: 8px; right: 8px; bottom: 166px; width: auto; border-radius: 14px; }
+  .is-walking .life-card.is-on { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .life-photo { display: none; }
+  .life-text { padding: 10px 0 10px 12px; }
+  .life-card h2 { font-size: 15px; }
+  .life-card p:not(.life-credit) { display: none; }
+  .life-card .life-credit { display: none; }
+  .life-nav { gap: 8px; padding: 8px 44px 8px 8px; }
+  .life-close { top: 50%; margin-top: -15px; }
+}

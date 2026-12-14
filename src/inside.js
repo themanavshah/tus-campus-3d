@@ -362,9 +362,15 @@ function distToSeg(x, z, ax, az, bx, bz) {
 }
 
 // ------------------------------------------------------------------ the building
-export function createInside({ scene, camera, canvas, building, floorY, baseY, onChange, onExit, onCut }) {
-  const cfg = CONFIG[building.id];
-  if (!cfg) return null;
+// extra: what a set-up adds to the building (an event, say), kept in its own folder:
+//   open, names, zones, entranceFit, floors, bareTrack   added to the building's own CONFIG entry
+//   fittings(env, own)     more kinds of furnishing for the rooms in `open`, or others in the place of the building's own
+//   sign(door)             hangs a sign of its own by a doorway, in place of the plain plate (when it returns true)
+//   dress(ctx)             anything else that stands or hangs inside, added to the group before it is first drawn
+export function createInside({ scene, camera, canvas, building, floorY, baseY, onChange, onExit, onCut, extra = null }) {
+  const own = CONFIG[building.id];
+  if (!own) return null;
+  const cfg = extra ? { ...own, ...extra.cfg, open: { ...own.open, ...extra.cfg?.open }, names: { ...own.names, ...extra.cfg?.names } } : own;
   const [ox, oz] = cfg.origin, [unx, unz] = cfg.un, [vnx, vnz] = cfg.vn;
   const toUV = (x, z) => [(x - ox) * unx + (z - oz) * unz, (x - ox) * vnx + (z - oz) * vnz];
   const toXZ = (u, v) => [ox + u * unx + v * vnx, oz + u * unz + v * vnz];
@@ -435,7 +441,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         role: null, lift: null, type: null, fit, open: !!cfg.open[s.n], tall: !!cfg.tall?.includes(s.n), label: '', skylit: false,
       };
     });
-    return { floor: j === 0 && cfg.doorways ? oneOpening(floor, cfg.doorways) : floor, j, y: baseY + floorY[j], solid: spaces.filter((s) => s.k !== 'void'), voids: spaces.filter((s) => s.k === 'void'), segs: [], doors: [], plates: [] };
+    return { floor: j === 0 && cfg.doorways ? oneOpening(floor, cfg.doorways) : floor, j, y: baseY + floorY[j], solid: spaces.filter((s) => s.k !== 'void'), voids: spaces.filter((s) => s.k === 'void'), segs: [], doors: [], plates: [], seats: [], screens: [] };
   });
   for (const tag of cfg.tags || []) {
     const sp = F[tag.j] && find(F[tag.j].solid, ...toXZ(...tag.uv));
@@ -478,7 +484,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   const walkable =(sp) => sp.k === 'hall' || sp.role === 'stairs' || sp.open;
   // an athletics hall brings its own floor: a banked track and terraces
   const trackSpace = F[0].solid.find((sp) => sp.fit === 'track');
-  const trackHall = trackSpace ? createTrack({ building, hall: trackSpace, toUV, toXZ, contains }) : null;
+  const trackHall = trackSpace ? createTrack({ building, hall: trackSpace, toUV, toXZ, contains, bare: cfg.bareTrack }) : null;
   const INSET = 0.07;
   // a raked floor, filled in by the theatre's fittings: the space, and the height below the floor at a point in it
   const rake = { sp: null, depth: null, drop: 0, at(x, z) { return this.sp && this.depth && contains(this.sp, x, z) ? -this.depth(x, z) : 0; } };
@@ -982,7 +988,9 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       const [x1, z1] = toXZ(ua, (va + vb) / 2), [x2, z2] = toXZ(ub, (va + vb) / 2);
       m.bar(x1, z1, x2, z2, Math.abs(vb - va), y0, y1, hex, opts);
     };
-    const fittings = createFittings({ PAL, plain, toUV, toXZ, P, solidSeg, contains, boxUV, cores, lifts, flights, F, roofAt, track: trackHall, plate: (...a) => plate(...a), rake, wallM, CEIL, cfg });
+    const env = { PAL, plain, toUV, toXZ, P, solidSeg, contains, boxUV, cores, lifts, flights, F, roofAt, track: trackHall, plate: (...a) => plate(...a), rake, wallM, CEIL, cfg };
+    const fittings = createFittings(env);
+    if (extra?.fittings) Object.assign(fittings, extra.fittings(env, { ...fittings }));
 
     // -- a solid wall, floor to ceiling
     function wall(Fj, x1, z1, x2, z2, { t = 0.14, y0 = Fj.y, y1 = Fj.y + CEIL, solid = true, extend = 0 } = {}) {
@@ -1109,7 +1117,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       // ---- floors, and the ceiling they make for the storey below
       for (const sp of Fj.solid) {
         if (sp.role === 'lift') continue;
-        const hex = FLOORS[sp.fit] || (sp.role === 'stairs' ? PAL.core : sp.k === 'hall' ? PAL.hall : PAL.room);
+        const hex = cfg.floors?.[sp.fit] || FLOORS[sp.fit] || (sp.role === 'stairs' ? PAL.core : sp.k === 'hall' ? PAL.hall : PAL.room);
         for (const rings of floorPolys(sp, j)) {
           if (sp.fit !== 'track' && sp !== rake.sp) floorM.poly(rings, y, hex, { uvOf: tileUV });
           if (j > 0) ceilM.poly(rings, y - SLAB, PAL.ceiling, { uvOf: tileUV });
@@ -1276,7 +1284,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
               const cx = px + d.dx * 0.5 * e, cz = pz + d.dz * 0.5 * e;
               const sx = d.nx * s, sz = d.nz * s;
               if (find(Fj.solid, cx + sx * 0.4, cz + sz * 0.4) !== here.sp || find(Fj.solid, cx - sx * 0.4, cz - sz * 0.4) === here.sp) continue; // no wall there
-              plate(text, cx + sx * 0.07, cz + sz * 0.07, sx, sz, y + 1.65, 0.56);
+              if (!extra?.sign?.({ room: there.sp, j, x: cx + sx * 0.07, y, z: cz + sz * 0.07, nx: sx, nz: sz })) plate(text, cx + sx * 0.07, cz + sz * 0.07, sx, sz, y + 1.65, 0.56);
               break;
             }
           }
@@ -1329,6 +1337,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
           const span = Math.min(4.2, v1 - v0 - 2.2), vm = (v0 + v1) / 2;
           box(front + dir * 0.08, front + dir * 0.14, vm - span / 2 - 0.1, vm + span / 2 + 0.1, 0.9, 3.0, PAL.frame);
           box(front + dir * 0.14, front + dir * 0.17, vm - span / 2, vm + span / 2, 1.0, 2.9, PAL.screen);
+          Fj.screens.push({ sp, u: front + dir * 0.18, v: vm, dir, y0: 1.0, y1: 2.9, w: span });
           box(front + dir * 1.5, front + dir * 2.0, v0 + 1.3, v0 + 1.95, 0, 1.08, PAL.seatBack);
           blockU(front + dir * 1.75, v0 + 1.3, v0 + 1.95, 0.25);
           const depth = Math.abs(u1 - u0);
@@ -1343,6 +1352,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
                 const c = vm + side * (AISLE / 2 + (i + 0.5) * SEAT);
                 box(u - 0.21, u + 0.21, c - 0.24, c + 0.24, 0.36, 0.46, PAL.chair);
                 box(u + dir * 0.19, u + dir * 0.25, c - 0.24, c + 0.24, 0.3, 0.9, PAL.seatBack);
+                Fj.seats.push([u, c, -dir, 0]);
               }
               box(u - 0.16, u + 0.16, Math.min(va, vb) + 0.04, Math.max(va, vb) - 0.04, 0, 0.36, PAL.frame, { top: false });
               const [ax, az] = toXZ(u, va), [bx, bz] = toXZ(u, vb);
@@ -1594,6 +1604,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     const basic = (opts) => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...opts });
     group = new THREE.Group();
     group.name = `inside-${building.id}`;
+    extra?.dress?.({ ...env, group, H, CEIL, find, sideAt, walkable, tools: fittings.tools });
     group.add(
       floorM.mesh(basic({ map: floorTexture() }), 'floors'),
       ceilM.mesh(basic({ map: ceilingTexture() }), 'ceilings'),
@@ -1711,6 +1722,9 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     const sp = find(F[j].solid, st.x, st.z);
     if (!sp) return '';
     if (sp.role === 'stairs') return 'Stairs';
+    const [u, v] = toUV(st.x, st.z);
+    const zone = cfg.zones?.find(({ j: f, uv: [u0, u1, v0, v1] }) => f === j && u > u0 && u < u1 && v > v0 && v < v1);
+    if (zone) return zone.n;
     if (sp.label) return sp.label;
     if (sp.n) return cfg.names?.[sp.n] || sp.n;
     // in a corridor: the nearest numbered door
