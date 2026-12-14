@@ -13,6 +13,10 @@ It was built for HackAthlone, the NASA Space Apps Challenge event hosted at TUS 
 - **Look at any floor.** Pick a building, then a floor, to see its plan with every room labelled.
 - **Walk through the campus.** Follow the footpath from the Dublin Road gate past each venue, or switch on Free mode and go anywhere.
 - **Walk inside three buildings.** Corridors, stairs, lifts and the main rooms of the Engineering Building, the Main Building and the International Arena.
+- **See the campus in use.** People about the paths and corridors, a lecture on in the Douglas Hyde Theatre and the practice halls, and the labs, workshops and classrooms of the Engineering Building open and furnished.
+- **Take the tour.** Start the tour goes from the Dublin Road gate round the three buildings, with a photo or a view of each place. Every place in the panel goes straight there.
+- **Switch to night.** `N`, or the moon beside the compass: a dark sky with stars, and the windows lit.
+- **Read the plans by use.** On the floor plans, teaching rooms, labs and workshops, the library, food and drink, and sport each have their own colour.
 
 | | |
 | --- | --- |
@@ -46,6 +50,7 @@ Then open http://localhost:5187.
 | Going inside | Press `E` near the doors, or walk at them: the sliding doors open and you glide through. Within about 28 m of the doors, the foyer shows through the glass. |
 | Jumping | `Space` on the walk, off the path or inside: a tap is a 1 m hop, and holding it through the top adds a second hop, 2 m in all. Inside, it stops under the ceiling. In free flight `Space` still rises. |
 | Inside | `W` `A` `S` `D` or the arrows to move, drag to look, `G` `1` `2` to take the lift. `E` at a door or `Esc` to leave. |
+| Anywhere | `N` switches between day and night. |
 
 On a phone or tablet the same controls appear as buttons on the screen.
 
@@ -80,6 +85,7 @@ src/
   overlay.js           pins and furniture from a page that embeds the map
   route.js, walk.js    the walk through the campus
   jump.js              jumping, on the walk and inside
+  life/                the campus in use: people, rooms in use, night, places and the tour
 scripts/
   build-data.mjs       Mappedin map to campus.json
   build-context.mjs    OpenStreetMap extract to context.json
@@ -118,6 +124,7 @@ The checks and the screenshot tool use Google Chrome through `playwright-core`.
 - The shape of each staircase is assumed. The map gives a point for each stair, not its layout.
 - The Arena's hall follows photographs and published descriptions of the track. In the Main Building, the canteen and the Douglas Hyde Theatre follow photographs. The furniture and finishes elsewhere in it are generic.
 - Items on the ground that could not be seen in aerial photographs are marked `assumed` in `src/campus-ground-data.js`.
+- The uses of the Engineering Building's labs and workshops are from the HackAthlone 2026 venue map. Rooms it only gave a number are set out as classrooms, which is assumed. The people are made up.
 
 ## Data and credits
 
@@ -125,5 +132,7 @@ The checks and the screenshot tool use Google Chrome through `playwright-core`.
 - Surroundings © OpenStreetMap contributors, under the Open Database License.
 - Ground levels contain Irish Public Sector Data (Geological Survey Ireland and the Office of Public Works), licensed under CC BY 4.0.
 - Rendering with three.js.
+- Photos in the places panel, from Wikimedia Commons under CC BY-SA 4.0: the main campus entrance, the Main Building entrance and the Engineering Building by 瑞丽江的河水, and the indoor athletics track by Sliothar. The other pictures are views of the map itself.
+- The campus in use (`src/life`) is adapted from the HackAthlone set-up on the `HackAthlone` branch, with the event taken out. Links can open a place (`?place=theatre`), a stop of the tour (`?tour=3`) or the night (`?night=1`).
 
 This is an independent project. It is not an official TUS map.
