@@ -1,0 +1,33 @@
+/* Google Street View beside the walk (src/street.js) */
+.street-btn { margin-left: auto; height: 32px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 9px; background: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.street-btn[hidden] { display: none; }
+.street-btn:hover { border-color: var(--blue); color: var(--blue); }
+.street-btn.is-on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.street-btn svg { width: 19px; height: 19px; display: block; }
+.hud-top .hud-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-top .hud-exit { flex: none; }
+
+/* the panel: the right half of the window, or the top of an upright phone, so the controls stay under the thumbs */
+.street { position: fixed; top: 0; right: 0; width: var(--street-right); height: 100%; display: flex; flex-direction: column; background: var(--card); box-shadow: var(--shadow); }
+.street[hidden] { display: none; }
+.street-bar { flex: none; height: 44px; padding: 0 6px 0 14px; display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.street-about { color: var(--ink-soft); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.street-bar .hud-exit { margin-left: auto; flex: none; }
+.street-stage { position: relative; flex: 1; min-height: 200px; background: #e8edf4; }
+.street-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 0.25s; }
+.street-frame.is-in { opacity: 1; }
+.street-none { position: absolute; inset: 0; margin: 0; padding: 24px; display: grid; place-items: center; text-align: center; font-size: 14px; color: var(--ink-soft); }
+.street-none[hidden] { display: none; }
+
+/* the map and everything laid over it keep to the room that is left (the transform makes #ui the frame its fixed parts hang in) */
+.is-street #scene, .is-street #labels, .is-street #ui { inset: auto; left: 0; top: var(--street-top); width: calc(100% - var(--street-right)); height: calc(100% - var(--street-top)); }
+.is-street #ui { position: fixed; transform: translateZ(0); pointer-events: none; }
+.is-street #ui > * { pointer-events: auto; }
+.is-street.is-walking .credit { bottom: auto; top: 8px; left: 16px; right: 144px; max-width: none; text-align: left; }
+.is-street .life-card { bottom: 190px; }
+@media (max-height: 760px) { .is-street .life-photo { display: none; } }
+@media (orientation: portrait) and (max-width: 720px) {
+  .street { left: 0; width: 100%; height: var(--street-top); }
+  .is-street .life-card { bottom: 166px; }
+  .is-street.is-walking .credit { left: 8px; right: 68px; top: 6px; }
+}

@@ -383,7 +383,14 @@ export function createWalk({ camera, scene, canvas, terrain, solids = [], stopSh
     /** Where the walker is looking, for handing the view back to the map. */
     pose() {
       const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
-      return { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: e.y };
+      return { x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: e.y, pitch: e.x };
+    },
+    /** True when no building stands between the walker and a point on the ground. */
+    sees(x, z) {
+      const { x: ax, z: az } = camera.position;
+      const n = Math.ceil(Math.hypot(x - ax, z - az) / 0.5);
+      for (let i = 1; i < n; i++) if (solids.some((s) => s.rings.some((ring) => inRing(ax + ((x - ax) * i) / n, az + ((z - az) * i) / n, ring)))) return false;
+      return true;
     },
   };
 }

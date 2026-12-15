@@ -244,6 +244,7 @@ export function createUI(root, campus, actions) {
       hud.replaceChildren(
         el('div', { class: 'hud-top' }, [
           el('strong', { class: 'hud-label' }),
+          actions.walkExtra?.(),
           el('button', { type: 'button', class: 'hud-exit', title: 'Leave the walk through', 'aria-label': 'Leave the walk through', html: ICON.close, onclick: () => actions.stopWalk() }),
         ]),
         el('div', { class: 'hud-row' }, [

@@ -14,6 +14,7 @@ import { createWalk } from './walk.js';
 import { createInside, hasInside } from './inside.js';
 import { loadTerrain } from './terrain.js';
 import { createOverlay } from './overlay.js';
+import { createStreet } from './street.js';
 import { trackFrame, TRACK } from './decor.js';
 import './styles.css';
 
@@ -94,8 +95,10 @@ function updateSun() {
   }
 }
 
+/** The part of the window the map has: all of it, or what Street View leaves. */
+const mapRoom = () => street?.room() || { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  const { w, h } = mapRoom();
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   // keep the scene centred in the space the panel leaves free
@@ -160,6 +163,7 @@ const EXPLODE_GAP = 13;
 let campus, ui, terrain;
 const labels = new Labels(labelLayer, camera);
 let walk = null;
+let street = null; // Google Street View beside the walk
 const insides = new Map(); // building id -> the walk through its inside
 let insideNow = null; // the one being walked, or walked last
 let leaving = null; // { it, door } while gliding out through a doorway: its inside stays drawn until the camera is through
@@ -606,13 +610,13 @@ function enterTarget() {
 }
 /** The screen margins the enter and leave prompt keeps to, so the panel and the controls never cover it. */
 function clearOfUi(always) {
-  const w = window.innerWidth, h = window.innerHeight;
+  const { y, w, h } = mapRoom();
   const m = { left: 12, top: 76, right: 12, bottom: 28, always };
   if (params.get('ui') === '0') return m;
   const rect = (sel) => uiRoot.querySelector(sel)?.getBoundingClientRect();
   if (always) {
     const hud = rect('.walk-hud');
-    if (hud && hud.height) m.bottom = Math.max(m.bottom, h - hud.top + 22);
+    if (hud && hud.height) m.bottom = Math.max(m.bottom, h - (hud.top - y) + 22);
     return m;
   }
   const panel = rect('.panel');
@@ -965,6 +969,8 @@ async function boot() {
     onCut: () => { canvas.classList.remove('is-cut'); void canvas.offsetWidth; canvas.classList.add('is-cut'); },
   });
   api.walk = walk;
+  // Google Street View beside the walk, where there is a key for it (see the README)
+  if (!EMBED) street = createStreet({ key: window.campusMapsKey ?? import.meta.env.VITE_MAPS_KEY, origin: campus.origin, camera, terrain, walk, indoors: walkingInside, onLayout: resize });
   api.camera = camera;
   for (const [id, { building, model, base, group }] of shells) {
     if (!hasInside(id)) continue;
@@ -1005,6 +1011,7 @@ async function boot() {
     isShown: (id) => shown.has(id),
     setShown,
     walkJump: (i) => walk.jump(i),
+    walkExtra: () => street?.button,
     tilt: () => flyTo({ el: THREE.MathUtils.degToRad(readView().el > THREE.MathUtils.degToRad(75) ? 40 : 89), ms: 600 }),
   });
   if (params.get('ui') === '0') ui.hide();
@@ -1118,7 +1125,9 @@ function tick(now) {
     const v = readView();
     ui.setCompass(v.az, v.el > THREE.MathUtils.degToRad(75));
   }
-  labels.update(window.innerWidth, window.innerHeight);
+  street?.update(dt);
+  const { w, h } = mapRoom();
+  labels.update(w, h);
 }
 
 void WALL_HEIGHT;
