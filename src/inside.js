@@ -29,7 +29,8 @@ const turned = (origin, angle) => ({ origin, un: [Math.cos(angle), Math.sin(angl
 //   cuts            openings the map draws as floor: on floor j, a ring of (u, v) points round the opening and `c`, a
 //                   point inside it. The map's walls in it go, a rail stands on every edge bar those in `bare`.
 //   flight          one straight open stair placed by hand: on floor j, the middle of its foot (u, v), rising along
-//                   +u (dir 1) or -u (dir -1). The map's own stair there is left out.
+//                   +u (dir 1) or -u (dir -1), or along v with `along: 'v'`. The map's own stair there is left out.
+//   dropWalls       inside walls the map draws where none stands (a stair's own outline, say): on floor j, the wall through `at` (u, v)
 //   stairStyle      colours of the open stairs: steel, tread, handrail, soffit
 //   glassAt         walls within r of a point (u, v, r) are glazed, in frames of `frame`
 //   leafDoors       open doorways near these points (u, v) get a pair of timber doors standing open
@@ -108,6 +109,57 @@ const CONFIG = {
     roof: (x, z) => arenaRoofY(x, z) - 0.3,
     // the hall is glazed along the north side and round both ends as far as the ridge; the south is solid
     outer: (u, v) => (v < 0 ? 'glass' : 'wall'),
+  },
+  // The four buildings below have no photos or reviews yet, so they are fitted from the plan alone: the corridors,
+  // doors and stairs the map draws, and plain furniture only in the rooms whose names say what they are for.
+  polymer: {
+    // u runs north along the east front, v runs west
+    origin: [-156.5, -49.4],
+    un: [-0.0349, -0.99939],
+    vn: [-0.99939, 0.0349],
+    open: { 'Reception APT': 'desk' },
+    names: { 'Reception APT': 'Reception' },
+    // the unnamed lobby inside the front door
+    tags: [{ j: 0, uv: [15.1, 0.9], n: 'Entrance', fit: 'entrance' }],
+    // the front door on the east side, drawn as a single narrow door: a pair, like the other buildings' ways in
+    doorways: [{ at: [13.6, 1.1], w: 1.8, alone: true }],
+    height: 4.2, // one storey only: how high it is from floor to floor
+  },
+  mccormack: {
+    // u runs south along the hall, v runs east
+    origin: [113.8, 22.34],
+    un: [-0.31730, 0.94832],
+    vn: [0.94832, 0.31730],
+    // the hall rises through both floors (the map leaves an opening over it upstairs, walled in and roofed);
+    // the Students Union has tables, the meeting room a table, the stage is left clear
+    open: { 'Multi Purpose hall': true, 'Students Union': 'tables', 'Meeting Room': 'tables', Stage: true },
+    names: { 'Multi Purpose hall': 'Multi Purpose Hall' },
+    // the map draws the stair by the Stage as a wall across its room upstairs; the stair is modelled in its place
+    dropWalls: [{ j: 1, at: [7.82, 42] }],
+  },
+  htl: {
+    // u runs south along the building, v runs east
+    origin: [143.51, 69.2],
+    un: [-0.34202, 0.93969],
+    vn: [0.93969, 0.34202],
+    // the training restaurant: rows of tables and chairs, open up through Level 1 under its own roof
+    open: { 'Training restaurant': 'tables' },
+    names: { 'Training restaurant': 'Training Restaurant' },
+    // the main stair, by the lift: the map draws it on the ground floor as a strip walled off from the hall, too narrow
+    // for its own stair to be fitted, so it is one straight open flight rising east, with an opening over it upstairs
+    dropWalls: [{ j: 0, at: [30.0, 33.5] }],
+    flight: { j: 0, foot: [29.6, 31.0], dir: 1, along: 'v' },
+    cuts: [{ j: 1, uv: [[28.55, 30.7], [30.65, 30.7], [30.65, 38.9], [28.55, 38.9]], c: [29.6, 35] }],
+  },
+  maryward: {
+    // u runs south along the building, v runs east
+    origin: [-134.95, -26.95],
+    un: [-0.3665, 0.93042],
+    vn: [0.93042, 0.3665],
+    // the lecture theatre has raked rows down to the front, the meeting and collaboration rooms have tables
+    open: { 'S20 - Lecture Theatre': 'theatre', 'S21 - Meeting Room': 'tables', 'Collaboration Room': 'tables' },
+    names: { 'S20 - Lecture Theatre': 'Lecture Theatre S20', 'S21 - Meeting Room': 'Meeting Room S21' },
+    rake: { R0: 3.6, GO: 1.0, RISE: 0.12, ROWS: 8 },
   },
 };
 
@@ -375,7 +427,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   const toUV = (x, z) => [(x - ox) * unx + (z - oz) * unz, (x - ox) * vnx + (z - oz) * vnz];
   const toXZ = (u, v) => [ox + u * unx + v * vnx, oz + u * unz + v * vnz];
   const P = (u, v, y) => { const [x, z] = toXZ(u, v); return [x, y, z]; };
-  const H = floorY[1] - floorY[0];
+  const H = floorY.length > 1 ? floorY[1] - floorY[0] : cfg.height || 4.2;
   const CEIL = H - SLAB;
   const top = building.floors.length - 1;
 
@@ -441,7 +493,13 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         role: null, lift: null, type: null, fit, open: !!cfg.open[s.n], tall: !!cfg.tall?.includes(s.n), label: '', skylit: false,
       };
     });
-    return { floor: j === 0 && cfg.doorways ? oneOpening(floor, cfg.doorways) : floor, j, y: baseY + floorY[j], solid: spaces.filter((s) => s.k !== 'void'), voids: spaces.filter((s) => s.k === 'void'), segs: [], doors: [], plates: [], seats: [], screens: [] };
+    let plan = j === 0 && cfg.doorways ? oneOpening(floor, cfg.doorways) : floor;
+    for (const w of cfg.dropWalls || []) {
+      if (w.j !== j) continue;
+      const [px, pz] = toXZ(...w.at);
+      plan = { ...plan, walls: plan.walls.filter((q) => q[0] || distToSeg(px, pz, q[1], q[2], q[3], q[4]) > 0.3) };
+    }
+    return { floor: plan, j, y: baseY + floorY[j], solid: spaces.filter((s) => s.k !== 'void'), voids: spaces.filter((s) => s.k === 'void'), segs: [], doors: [], plates: [], seats: [], screens: [] };
   });
   for (const tag of cfg.tags || []) {
     const sp = F[tag.j] && find(F[tag.j].solid, ...toXZ(...tag.uv));
@@ -930,10 +988,11 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     }
   }
   if (cfg.flight) {
-    const { j, foot, dir } = cfg.flight;
+    const { j, foot, dir, along } = cfg.flight;
     const r1 = FLIGHT.going * FLIGHT.steps, run = r1 * 2 + FLIGHT.land;
     const [fx, fz] = toXZ(...foot);
-    const ax = unx * dir, az = unz * dir, cx = vnx, cz = vnz;
+    const byV = along === 'v';
+    const ax = (byV ? vnx : unx) * dir, az = (byV ? vnz : unz) * dir, cx = byV ? unx : vnx, cz = byV ? unz : vnz;
     const rise = (s) => (s <= r1 ? ((s / r1) * H) / 2 : s <= r1 + FLIGHT.land ? H / 2 : H / 2 + (((s - r1 - FLIGHT.land) / r1) * H) / 2);
     flights.push({
       j, run, r1, half: FLIGHT.half, rise,

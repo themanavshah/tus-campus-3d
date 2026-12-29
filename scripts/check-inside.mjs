@@ -1,6 +1,6 @@
 // Walks every reachable part of a building's inside and reports what it found.
 //
-//   node scripts/check-inside.mjs [engineering] [main] [arena] [--plans <folder>]
+//   node scripts/check-inside.mjs [engineering] [main] [arena] [polymer] [mccormack] [htl] [maryward] [--plans <folder>]
 //
 // The dev server must be running (pnpm dev, port 5187). QUERY adds to the address
 // of the page (QUERY=year=2027 for the HackAthlone plan). For each building it
@@ -18,7 +18,7 @@ import fs from 'node:fs';
 const argv = process.argv.slice(2);
 const plansAt = argv.includes('--plans') ? argv.splice(argv.indexOf('--plans'), 2)[1] : null;
 const ids = argv.filter((a) => !a.startsWith('--'));
-if (!ids.length) ids.push('engineering', 'main', 'arena');
+if (!ids.length) ids.push('engineering', 'main', 'arena', 'polymer', 'mccormack', 'htl', 'maryward');
 const QUERY = process.env.QUERY ? `&${process.env.QUERY}` : '';
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });

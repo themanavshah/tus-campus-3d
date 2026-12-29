@@ -307,17 +307,22 @@ export function createFittings(env) {
       const t = Math.max(0, Math.min(1, ((u - a[0]) * du + (v - a[1]) * dv) / (du * du + dv * dv || 1)));
       return Math.hypot(u - a[0] - du * t, v - a[1] - dv * t);
     };
-    let best = null;
-    for (const along of [0, 1]) {
-      const hu = along ? 0.45 : 1.6, hv = along ? 1.6 : 0.45;
-      for (const [u, v] of grid(sp, Fj, doors, { pu: 0.7, pv: 0.7, hu, hv, m: 0.2, door: 2.2 })) {
-        const du = u - main.uv[0], dv = v - main.uv[1], dist = Math.hypot(du, dv) || 1;
-        const away = Math.sign(along ? du : dv) || 1;
-        const behind = (q) => own(sp, Fj, along ? u + away * q : u, along ? v : v + away * q);
-        const backed = behind(1.0) && !behind(1.8);
-        const onWay = ways.some((w) => toLine(u, v, main.uv, w.uv) < 2.2);
-        const score = (backed ? 4 : 0) - (onWay ? 6 : 0) + (Math.abs(along ? du : dv) / dist) * 2 - Math.abs(dist - 7) * 0.4;
-        if (!best || score > best.score) best = { u, v, along, away, score };
+    // a full desk if the room has space for one, or a short one in a small reception office
+    let best = null, L = 1.6;
+    for (const len of [1.6, 0.8]) {
+      if (best) break;
+      L = len;
+      for (const along of [0, 1]) {
+        const hu = along ? 0.45 : L, hv = along ? L : 0.45;
+        for (const [u, v] of grid(sp, Fj, doors, { pu: 0.7, pv: 0.7, hu, hv, m: 0.2, door: L > 1 ? 2.2 : 1.2 })) {
+          const du = u - main.uv[0], dv = v - main.uv[1], dist = Math.hypot(du, dv) || 1;
+          const away = Math.sign(along ? du : dv) || 1;
+          const behind = (q) => own(sp, Fj, along ? u + away * q : u, along ? v : v + away * q);
+          const backed = behind(1.0) && !behind(1.8);
+          const onWay = ways.some((w) => toLine(u, v, main.uv, w.uv) < 2.2);
+          const score = (backed ? 4 : 0) - (onWay ? 6 : 0) + (Math.abs(along ? du : dv) / dist) * 2 - Math.abs(dist - 7) * 0.4;
+          if (!best || score > best.score) best = { u, v, along, away, score };
+        }
       }
     }
     if (!best) return;
@@ -326,13 +331,14 @@ export function createFittings(env) {
     const part = (a0, a1, c0, c1, y0, y1, hex, opts) => (along
       ? box(Fj, u - away * a0, u - away * a1, v + c0, v + c1, y0, y1, hex, opts)
       : box(Fj, u + c0, u + c1, v - away * a0, v - away * a1, y0, y1, hex, opts));
-    part(0.33, 0.45, -1.6, 1.6, 0, 1.08, PAL.seat);
-    part(0.27, 0.5, -1.65, 1.65, 1.08, 1.12, PAL.board);
-    part(-0.4, 0.33, -1.6, 1.6, 0.72, 0.76, PAL.board, { bottom: true });
-    for (const c of [-1.6, 1.55]) part(-0.4, 0.33, c, c + 0.05, 0, 0.72, PAL.seat);
-    for (const c of [-0.8, 0.8]) { part(0.05, 0.1, c - 0.26, c + 0.26, 0.86, 1.2, PAL.frame); part(0.06, 0.09, c - 0.03, c + 0.03, 0.76, 0.86, PAL.frame); }
-    for (const c of [-0.8, 0.8]) { part(-0.85, -0.45, c - 0.22, c + 0.22, 0.42, 0.47, PAL.chair, { bottom: true }); part(-0.9, -0.85, c - 0.22, c + 0.22, 0.47, 0.9, PAL.chair); part(-0.68, -0.62, c - 0.03, c + 0.03, 0, 0.42, PAL.frame, { top: false }); }
-    if (along) rect(Fj, u - 0.5, u + 0.5, v - 1.65, v + 1.65); else rect(Fj, u - 1.65, u + 1.65, v - 0.5, v + 0.5);
+    const places = L > 1 ? [-0.8, 0.8] : [0];
+    part(0.33, 0.45, -L, L, 0, 1.08, PAL.seat);
+    part(0.27, 0.5, -L - 0.05, L + 0.05, 1.08, 1.12, PAL.board);
+    part(-0.4, 0.33, -L, L, 0.72, 0.76, PAL.board, { bottom: true });
+    for (const c of [-L, L - 0.05]) part(-0.4, 0.33, c, c + 0.05, 0, 0.72, PAL.seat);
+    for (const c of places) { part(0.05, 0.1, c - 0.26, c + 0.26, 0.86, 1.2, PAL.frame); part(0.06, 0.09, c - 0.03, c + 0.03, 0.76, 0.86, PAL.frame); }
+    for (const c of places) { part(-0.85, -0.45, c - 0.22, c + 0.22, 0.42, 0.47, PAL.chair, { bottom: true }); part(-0.9, -0.85, c - 0.22, c + 0.22, 0.47, 0.9, PAL.chair); part(-0.68, -0.62, c - 0.03, c + 0.03, 0, 0.42, PAL.frame, { top: false }); }
+    if (along) rect(Fj, u - 0.5, u + 0.5, v - L - 0.05, v + L + 0.05); else rect(Fj, u - L - 0.05, u + L + 0.05, v - 0.5, v + 0.5);
   };
 
   // the library: bookcases in rows either side of a centre aisle, then study tables

@@ -1,6 +1,6 @@
 # TUS Athlone Campus in 3D
 
-A 3D map of the TUS Athlone campus that runs in the browser. Search for a room, look at any floor of any building, take a walk through the campus, and walk inside the Engineering Building, the Main Building and the International Arena.
+A 3D map of the TUS Athlone campus that runs in the browser. Search for a room, look at any floor of any building, take a walk through the campus, and walk inside the Engineering Building, the Main Building, the International Arena, Applied Polymer Technologies, the John McCormack Building, the HTL Building and the Mary Ward Centre for Science.
 
 ![The campus from the south east, with the International Arena in front](docs/campus.png)
 
@@ -12,7 +12,7 @@ It was built for HackAthlone, the NASA Space Apps Challenge event hosted at TUS 
 - **Find a room.** Search 1,400 rooms and places by name or number. The map flies to the room and shows its floor.
 - **Look at any floor.** Pick a building, then a floor, to see its plan with every room labelled.
 - **Walk through the campus.** Follow the footpath from the Dublin Road gate past each venue, or switch on Free mode and go anywhere.
-- **Walk inside three buildings.** Corridors, stairs, lifts and the main rooms of the Engineering Building, the Main Building and the International Arena.
+- **Walk inside seven buildings.** Corridors, stairs, lifts and the main rooms of the Engineering Building, the Main Building and the International Arena, plus the corridors and named rooms of Applied Polymer Technologies, the John McCormack Building, the HTL Building and the Mary Ward Centre for Science.
 - **See the campus in use.** People about the paths and corridors, a lecture on in the Douglas Hyde Theatre and the practice halls, and the labs, workshops and classrooms of the Engineering Building open and furnished.
 - **Take the tour.** Start the tour goes from the Dublin Road gate round the three buildings, with a photo or a view of each place. Every place in the panel goes straight there.
 - **Switch to night.** `N`, or the moon beside the compass: a dark sky with stars, and the windows lit.
