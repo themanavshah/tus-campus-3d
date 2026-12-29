@@ -8,7 +8,7 @@
 // az: 0 looks north (camera south of the target), 90 looks west (camera east),
 // 180 looks south, -90 looks east. el: degrees above the horizon. dist: metres.
 // tx, ty, tz move the point the camera looks at. labels=0 hides labels.
-// Inside a building: "inside=<engineering|main|arena>&if=<floor>&ix=<x>&iz=<z>&iyaw=<deg>&ipitch=<deg>&ui=0"
+// Inside a building: "inside=<engineering|main|arena|polymer|mccormack|htl|maryward>&if=<floor>&ix=<x>&iz=<z>&iyaw=<deg>&ipitch=<deg>&ui=0"
 // (leave out ix and iz to stand at the main entrance, or at the lift on another floor;
 // a point nobody can stand on falls back to the entrance too).
 // show=all draws every building in 3D, show=<id>,<id> only those as well as the three venues.

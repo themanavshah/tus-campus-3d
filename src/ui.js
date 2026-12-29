@@ -109,7 +109,6 @@ export function createUI(root, campus, actions) {
 
   // ---- search
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const index = campus.places.map((p) => ({ ...p, key: norm(p.n) }));
   let matches = [];
   let cursor = -1;
   function runSearch() {
@@ -118,9 +117,10 @@ export function createUI(root, campus, actions) {
     cursor = -1;
     if (!q) { matches = []; panel.classList.remove('is-searching'); return; }
     const starts = [], contains = [];
-    for (const p of index) {
-      if (p.key.startsWith(q) || p.key.split(' ').some((w) => w.startsWith(q))) starts.push(p);
-      else if (p.key.includes(q)) contains.push(p);
+    for (const p of campus.places) {
+      const key = norm(p.n);
+      if (key.startsWith(q) || key.split(' ').some((w) => w.startsWith(q))) starts.push(p);
+      else if (key.includes(q)) contains.push(p);
     }
     for (const b of campus.buildings) if (norm(b.name).includes(q)) starts.unshift({ n: b.name, b: b.id, f: null, building: true });
     matches = [...starts, ...contains].slice(0, 40);
@@ -165,7 +165,7 @@ export function createUI(root, campus, actions) {
       el('span', { class: 'building-floors', text: `${b.floors.length} ${b.floors.length === 1 ? 'floor' : 'floors'}` }),
     ]));
     body.replaceChildren(
-      el('button', { type: 'button', class: 'walk-start', onclick: () => actions.startWalk() }, [el('span', { html: ICON.walk }), el('span', { text: 'Walk through' })]),
+      ...(actions.extra?.() || [el('button', { type: 'button', class: 'walk-start', onclick: () => actions.startWalk() }, [el('span', { html: ICON.walk }), el('span', { text: 'Walk through' })])]),
       el('h2', { text: 'Buildings' }),
       el('ul', { class: 'buildings' }, featured.map(item)),
       el('ul', { class: 'buildings buildings-rest' }, rest.map(item)),
@@ -174,6 +174,7 @@ export function createUI(root, campus, actions) {
 
   function renderBuilding(state) {
     const b = byId.get(state.building);
+    const nameOf = (space) => actions.roomName?.(b.id, space) || space.n;
     const children = [
       el('button', { type: 'button', class: 'back', onclick: () => actions.selectBuilding(null) }, [el('span', { html: ICON.back }), el('span', { text: 'Campus' })]),
       el('h2', { class: 'building-title', text: b.name }),
@@ -184,18 +185,19 @@ export function createUI(root, campus, actions) {
       const place = campus.places.find((p) => p.s === state.room.id);
       children.push(el('section', { class: 'room' }, [
         el('button', { type: 'button', class: 'room-close', 'aria-label': 'Close', html: ICON.close, onclick: () => actions.selectRoom(null) }),
-        el('h3', { text: state.room.n || 'Room' }),
+        el('h3', { text: nameOf(state.room) || 'Room' }),
         el('p', { class: 'room-where', text: `${b.name}, ${floorLabel(b, state.floor)}` }),
         place?.cat ? el('p', { class: 'room-cat', text: place.cat }) : null,
         place?.d ? el('p', { class: 'room-desc', text: place.d }) : null,
         el('p', { class: 'room-area', text: `About ${state.room.a} m²` }),
+        actions.roomExtra?.(b.id, state.floor, state.room),
       ]));
     } else if (state.floor != null && !state.explode) {
       const named = b.floors[state.floor].spaces.filter((s) => s.n && s.k !== 'bath').sort((x, y) => x.n.localeCompare(y.n, 'en', { numeric: true }));
       const seen = new Set();
       const list = named.filter((s) => (seen.has(s.n) ? false : seen.add(s.n)));
       children.push(el('h3', { class: 'rooms-title', text: `Rooms on ${floorLabel(b, state.floor)}` }));
-      children.push(el('ul', { class: 'rooms' }, list.map((s) => el('li', {}, el('button', { type: 'button', class: 'room-link', text: s.n, onclick: () => actions.selectRoom(s) })))));
+      children.push(el('ul', { class: 'rooms' }, list.map((s) => el('li', {}, el('button', { type: 'button', class: 'room-link', text: nameOf(s), onclick: () => actions.selectRoom(s) })))));
     }
     body.replaceChildren(...children);
   }
