@@ -7,6 +7,7 @@ import { Build } from './shapes.js';
 import { Crowd } from './people.js';
 import { piece } from './art.js';
 import { roomsOf } from './rooms.js';
+import { dressEngineering } from './engineering.js';
 import * as THREE from 'three';
 import * as P from './props.js';
 
@@ -274,6 +275,7 @@ function engineering(S, ctx) {
     [0, 64.9, 22.4, 0.1, 1, {}], [0, 65.8, 22.3, -0.2, 1, {}], [0, 80.6, 21.6, -1, 0.1, {}], [1, 52, 22.4, -1, 0, {}], [1, 73.2, 33, 0, 1, {}], [1, 54, 8.5, 0.2, 1, {}],
     [0, 53.4, 9.4, -0.1, -1, { pack: true }], [0, 54.3, 9.2, 0.1, -1, {}],
   ];
+  dressEngineering(S, ctx);
   for (const [j, u, v, du, dv, o] of about) if (ctx.find(F[j].solid, ...ctx.toXZ(u, v))) S.person(F[j], u, v, du, dv, o);
 }
 

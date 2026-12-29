@@ -275,19 +275,9 @@ export const FENCES = [
  * Railing fences: upright bars between posts, with gates. A gate is given by a point on the line, its
  * width, whether it stands open, and the side its two leaves fold back to.
  */
-export const BAR_FENCES = [
-  // The Engineering forecourt: the east front is closed off from the main gate by the south-east court
-  // to the service gate on the road at the north end. A black railing along the pitch edge of the strip
-  // shows in photos of the front; its exact line, its height and both gates are assumed.
-  {
-    assumed: true, h: 1.8,
-    p: [[-92.0, -86], [-85.6, -86], [-85.75, -89], [-86.35, -110], [-87.15, -140], [-88.1, -171.7], [-95.3, -171.7], [-95.3, -168.2]],
-    gates: [
-      { name: 'Engineering main gate', at: [-88.8, -86], w: 5.6, open: true, inward: [0, -1] },
-      { name: 'Engineering service gate', at: [-91.7, -171.7], w: 5, open: false, inward: [0, 1] },
-    ],
-  },
-];
+// The fence assumed along the Engineering east front came out on 17 December 2026: Jim Carney checked it on site,
+// and the paving runs straight to the pitch. The list is kept for any railing found later.
+export const BAR_FENCES = [];
 
 /** A railing fence cut at its gates: the runs of fence, and each gate's two posts, direction and inward side. */
 export function fenceParts(f) {

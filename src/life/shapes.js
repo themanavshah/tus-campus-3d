@@ -21,7 +21,7 @@ export function material(kind, name, owner = '') {
   if (!materials.has(key)) {
     let m;
     if (kind === 'in') m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    else if (kind === 'in-art') m = new THREE.MeshBasicMaterial({ map: sheet(name), side: THREE.DoubleSide });
+    else if (kind === 'in-art') m = new THREE.MeshBasicMaterial({ map: sheet(name), side: THREE.DoubleSide, alphaTest: 0.5 }); // some pictures are cut out: lettering on a wall
     else if (kind === 'out') m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     else if (kind === 'out-art') { m = new THREE.MeshLambertMaterial({ map: sheet(name), emissive: '#ffffff', emissiveMap: sheet(name), emissiveIntensity: glow.value, side: THREE.DoubleSide }); litArt.push(m); }
     else if (kind === 'shade') m = new THREE.MeshBasicMaterial({ color: '#18243c', transparent: true, opacity: 0.16, depthWrite: false });

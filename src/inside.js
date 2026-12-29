@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { roofY as arenaRoofY } from './buildings/arena.js';
 import { createFittings, createTrack } from './inside-fit.js';
 import { createJump } from './jump.js';
+import { ENGINEERING } from './inside-engineering.js';
 
 /** A building frame turned by an angle: u runs along the building, v across it. */
 const turned = (origin, angle) => ({ origin, un: [Math.cos(angle), Math.sin(angle)], vn: [-Math.sin(angle), Math.cos(angle)] });
@@ -37,21 +38,32 @@ const turned = (origin, angle) => ({ origin, un: [Math.cos(angle), Math.sin(angl
 //   alcoves         doors near these points (u, v) are open alcoves with the room's name on the back wall
 //   doorFrame       colour of the frames of the glass doors outside
 //   closed          spaces the map lets people into that are not open to them: (floor, x, z) on the map
+//   halls           closed rooms on the map that are corridors: (floor, u, v)
+//   decks           outdoor walkways the map draws as one space with the corridor beside them: on floor j, the space at
+//                   `at` (u, v) is corridor on the far side of the line v = `v` and walkway on the near side, with glazing
+//                   along the line and a glass door to the walkway from u = door[0] to door[1]
+//   doorAt          doors put where they stand: on floor j, from `a` to `b` (u, v). Any door already there goes.
+//   doorLooks       how the doors near a point (j, u, v) are made: see doorSet() and shutDoor()
+//   mainDoor        the main way in is the widest outside door at least this wide, where only one door is open
+//   kinds           what a wall is, whatever is on its sides: on floors j, in the box u, v
+//   paint           colours of the wall faces in a box (floors j, u, v); stairs: the colours of the stair rooms, by u
+//   windows         openings in solid walls: on floor j, the middle (u, v), width, and bottom and top above the floor
+//   detail          the finishes of a building checked against photos: block walls on the courts, windows on the atria
+//   pal             the building's own colours, in place of those in PAL
 const CONFIG = {
   engineering: {
     // u runs north along the east front, v runs west
     origin: [-91.2, -57.5],
     un: [-0.03135, -0.99951],
     vn: [-0.99951, 0.03135],
-    open: { X103: 'hall', Y103: 'hall', Y206: 'hall', 'Café West': 'cafe' },
     entrance: 'W00',
     names: { W00: 'Entrance Hall', X103: 'Practice Hall X103', Y103: 'Practice Hall Y103', Y206: 'Practice Hall Y206' },
     stairs: 'rooms',
     // the middle atrium has the open stair; the atria by the U and Y wings have none
     atriumStairs: { bare: [[16.1, 11.6], [93, 11.5]] },
-    // Sahir's review of 6 December 2026: the wall by X102 is glass, and two corners of Level 1 by X204 are not open
+    // Sahir's review of 6 December 2026: the wall by X102 is glass
     glassAt: [[51.0, 7.9, 1.6]],
-    closed: [[1, -114.39, -127.87], [1, -114.37, -133.32]],
+    ...ENGINEERING,
   },
   main: {
     // u runs east along the south wing, v runs south towards the Dublin Road
@@ -174,7 +186,7 @@ const TURN = 1.9; // radians a second
 const STEP_UP = 0.5, STEP_DOWN = 0.75;
 const FLIGHT = { half: 1.0, going: 0.28, steps: 12, land: 1.2, clear: 2.6 }; // the open stair in an atrium
 
-const PAL = {
+const BASE_PAL = {
   canteen: '#d9cdb8',
   library: '#5d6f8c',
   lane: '#7fb0e0',
@@ -216,7 +228,7 @@ const PAL = {
 };
 
 // the floor finish that goes with each fitting
-const FLOORS = { entrance: PAL.entrance, desk: PAL.entrance, hall: PAL.carpet, theatre: PAL.carpet, cafe: PAL.cafe, tables: PAL.canteen, canteen: '#d6d3cc', library: PAL.library, warmup: PAL.apron, gym: '#5b616b' };
+const floorsOf = (PAL) => ({ entrance: PAL.entrance, desk: PAL.entrance, hall: PAL.carpet, theatre: PAL.carpet, cafe: PAL.cafe, tables: PAL.canteen, canteen: '#d6d3cc', library: PAL.library, warmup: PAL.apron, gym: '#5b616b' });
 
 // ------------------------------------------------------------------ geometry
 const colors = new Map();
@@ -338,6 +350,17 @@ function wallTexture(height) {
     g.fillRect(0, h - 0.1 * ppm, w, 0.1 * ppm);
   }, { repeatT: false });
 }
+function blockTexture(height) {
+  // grey blockwork outdoors: clear joints, each block a little different, no skirting
+  return texture(512, 1024, (g, w, h) => {
+    const ppm = h / height, course = 0.215 * ppm;
+    for (let i = 0; i * course < h; i++) {
+      const shift = i % 2 ? w / 4 : 0;
+      for (let k = -1; k < 2; k++) { const v = 228 + ((i * 37 + (k + 1) * 61) % 27); g.fillStyle = `rgb(${v}, ${v}, ${v})`; g.fillRect(shift + (k * w) / 2 + 2, h - (i + 1) * course + 2, w / 2 - 4, course - 4); }
+    }
+    g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#b9b7b2'; g.fillRect(0, 0, w, h);
+  }, { repeatT: false });
+}
 const FLOOR_TILE = 2.4;
 function floorTexture() {
   return texture(256, 256, (g, w) => {
@@ -422,7 +445,8 @@ function distToSeg(x, z, ax, az, bx, bz) {
 export function createInside({ scene, camera, canvas, building, floorY, baseY, onChange, onExit, onCut, extra = null }) {
   const own = CONFIG[building.id];
   if (!own) return null;
-  const cfg = extra ? { ...own, ...extra.cfg, open: { ...own.open, ...extra.cfg?.open }, names: { ...own.names, ...extra.cfg?.names } } : own;
+  const cfg = extra ? { ...own, ...extra.cfg, open: { ...own.open, ...extra.cfg?.open }, floors: { ...own.floors, ...extra.cfg?.floors }, tags: [...(own.tags || []), ...(extra.cfg?.tags || [])], names: { ...own.names, ...extra.cfg?.names } } : own;
+  const PAL = { ...BASE_PAL, ...cfg.pal }, FLOORS = floorsOf(PAL);
   const [ox, oz] = cfg.origin, [unx, unz] = cfg.un, [vnx, vnz] = cfg.vn;
   const toUV = (x, z) => [(x - ox) * unx + (z - oz) * unz, (x - ox) * vnx + (z - oz) * vnz];
   const toXZ = (u, v) => [ox + u * unx + v * vnx, oz + u * unz + v * vnz];
@@ -476,6 +500,37 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     return { ...floor, walls, doors };
   }
 
+  /** A copy of a floor with a door from (ua, va) to (ub, vb) on the wall there, in the place of any door already on that stretch. */
+  function doorAt(floor, { a, b, ext = 0 }) {
+    const [ax, az] = toXZ(...a), [bx, bz] = toXZ(...b), mx = (ax + bx) / 2, mz = (az + bz) / 2, len = Math.hypot(bx - ax, bz - az);
+    let dx = (bx - ax) / len, dz = (bz - az) / len;
+    // the wall line the door belongs to: the nearest wall or door along the same way
+    let line = null, bd = 0.45;
+    for (const s of [...floor.walls, ...floor.doors]) {
+      const l = Math.hypot(s[3] - s[1], s[4] - s[2]);
+      if (l < 0.05 || Math.abs(((s[3] - s[1]) * dz - (s[4] - s[2]) * dx) / l) > 0.1) continue;
+      const d = distToSeg(mx, mz, s[1], s[2], s[3], s[4]);
+      if (d < bd) { bd = d; line = s; }
+    }
+    if (!line) return floor;
+    const [, x1, z1, x2, z2] = line, l = Math.hypot(x2 - x1, z2 - z1), way = (x2 - x1) * dx + (z2 - z1) * dz > 0 ? 1 : -1;
+    dx = ((x2 - x1) / l) * way; dz = ((z2 - z1) / l) * way;
+    const tOf = (x, z) => (x - x1) * dx + (z - z1) * dz, off = (x, z) => Math.abs((x - x1) * dz - (z - z1) * dx), at = (t) => [x1 + dx * t, z1 + dz * t];
+    const t0 = tOf(ax, az), t1 = tOf(bx, bz);
+    const cut = (s, keep) => {
+      if (off(s[1], s[2]) > 0.2 || off(s[3], s[4]) > 0.2) return [s];
+      const p = tOf(s[1], s[2]), q = tOf(s[3], s[4]), lo = Math.min(p, q), hi = Math.max(p, q);
+      if (hi <= t0 + 0.01 || lo >= t1 - 0.01) return [s];
+      const out = [];
+      if (lo < t0 - 0.02) out.push([s[0], ...at(lo), ...at(t0)]);
+      if (hi > t1 + 0.02) out.push([s[0], ...at(t1), ...at(hi)]);
+      return keep(out);
+    };
+    const left = [], walls = floor.walls.flatMap((s) => cut(s, (p) => p));
+    const doors = floor.doors.flatMap((s) => { const r = cut(s, (p) => { left.push(...p); return []; }); return r; });
+    return { ...floor, walls: [...walls, ...left], doors: [...doors, [ext, ...at(t0), ...at(t1)]] };
+  }
+
   // ---- spaces
   const F = building.floors.map((floor, j) => {
     const spaces = floor.spaces.map((s) => {
@@ -487,13 +542,14 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
       }
       const how = cfg.open[s.n];
-      const fit = (typeof how === 'string' ? how : null) || (s.n && s.n === cfg.entrance ? cfg.entranceFit || 'entrance' : null);
+      const fit = (typeof how === 'string' ? how : null) || (s.n && s.n === cfg.entrance ? (cfg.entranceFit === undefined ? 'entrance' : cfg.entranceFit) : null);
       return {
         id: s.id, k: s.k, n: s.n || '', a: s.a, c: s.c, rings, box: [x0, z0, x1, z1], uv: { u0, u1, v0, v1 },
         role: null, lift: null, type: null, fit, open: !!cfg.open[s.n], tall: !!cfg.tall?.includes(s.n), label: '', skylit: false,
       };
     });
     let plan = j === 0 && cfg.doorways ? oneOpening(floor, cfg.doorways) : floor;
+    for (const d of cfg.doorAt || []) if (d.j === j) plan = doorAt(plan, d);
     for (const w of cfg.dropWalls || []) {
       if (w.j !== j) continue;
       const [px, pz] = toXZ(...w.at);
@@ -512,6 +568,27 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   for (const [j, x, z] of cfg.closed || []) {
     const sp = F[j] && find(F[j].solid, x, z);
     if (sp) { sp.k = 'room'; sp.open = false; sp.fit = null; }
+  }
+  for (const [j, u, v] of cfg.halls || []) {
+    const sp = F[j] && find(F[j].solid, ...toXZ(u, v));
+    if (sp) sp.k = 'hall';
+  }
+  for (const { j, at, v, door } of cfg.decks || []) {
+    const Fj = F[j], host = Fj && find(Fj.solid, ...toXZ(...at));
+    if (!host) continue;
+    const part = (ring, holes, k) => {
+      const uv = ring.map(([x, z]) => toUV(x, z)), us = uv.map((p) => p[0]), vs = uv.map((p) => p[1]), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+      let a = 0;
+      for (let i = 0, q = ring.length - 1; i < ring.length; q = i++) a += (ring[q][0] - ring[i][0]) * (ring[q][1] + ring[i][1]) / 2;
+      const e = { u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) };
+      return { ...host, id: `${host.id}-${k}`, k, a: Math.abs(a), c: toXZ((e.u0 + e.u1) / 2, (e.v0 + e.v1) / 2), rings: [ring, ...holes], box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], uv: e };
+    };
+    const ring = host.rings[0];
+    const hall = part(clipRing(ring, ([x, z]) => v - toUV(x, z)[1]), [], 'hall');
+    const deck = part(clipRing(ring, ([x, z]) => toUV(x, z)[1] - v), host.rings.slice(1), 'deck');
+    Fj.solid.splice(Fj.solid.indexOf(host), 1, hall, deck);
+    const line = (a, b) => [0, ...toXZ(a, v), ...toXZ(b, v)];
+    Fj.floor = { ...Fj.floor, walls: [...Fj.floor.walls, line(hall.uv.u0, door[0]), line(door[1], hall.uv.u1)], doors: [...Fj.floor.doors, line(...door)] };
   }
   for (const cut of cfg.cuts || []) {
     const Fj = F[cut.j];
@@ -627,6 +704,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   }
   function sideAt(Fj, x, z) {
     const sp = find(Fj.solid, x, z);
+    if (sp?.k === 'deck') return { out: true, deck: true }; // a walkway outdoors
     if (sp) return { sp, walk: walkable(sp), lit: sp.k === 'hall' || sp.role === 'stairs' };
     const vd = find(Fj.voids, x, z);
     return vd ? { vd } : { out: true };
@@ -874,6 +952,12 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       const w = best.wall[i];
       core.side[j] = { ...w, c0: w.lo ? w.cLo : -core.half, c1: w.hi ? w.cHi : core.half, s1: w.far ? Math.max(core.end, w.sHi) : core.end };
     });
+    // a stairwell with straight sides all the way up: where a floor's room is wider than the others, it is lined (see build)
+    core.real = core.side.slice();
+    if (cfg.evenStairs) {
+      const all = js.map((j) => core.side[j]), c0 = Math.max(...all.map((w) => w.c0)), c1 = Math.min(...all.map((w) => w.c1)), s1 = Math.min(...all.map((w) => w.s1));
+      for (const j of js) core.side[j] = { ...core.side[j], c0, c1, s1 };
+    }
     core.snug = { lo: best.wall.some((w) => w.lo), hi: best.wall.some((w) => w.hi), far: best.wall.some((w) => w.far) };
     /** The opening in floor j over the stair from the floor below: never wider than the room underneath, or it would cut the floor away over that room's walls. */
     core.hole = (j) => {
@@ -1010,7 +1094,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
   const exits = []; // { d, ax, az, bx, bz, nx, nz, mx, mz, j } with the normal pointing indoors
   for (const Fj of F) for (const d of Fj.doors) {
     if (!d.ext || !(d.a.walk || d.b.walk)) continue;
-    if (onlyRooms ? d.w <= 4 : Fj.j > 0 || d.w < 1.5) continue;
+    if (onlyRooms ? d.w <= (cfg.mainDoor || 4) : Fj.j > 0 || d.w < 1.5) continue;
     const k = d.a.walk ? 1 : -1;
     exits.push({ d, ax: d.x1, az: d.z1, bx: d.x2, bz: d.z2, nx: d.nx * k, nz: d.nz * k, mx: d.mx, mz: d.mz, j: Fj.j });
   }
@@ -1038,7 +1122,10 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     return [col / SIGN_COLS, 1 - (row + 1) / SIGN_ROWS, (col + 1) / SIGN_COLS, 1 - row / SIGN_ROWS];
   };
 
+  const swings = []; // doors that open as someone comes up to them
+  let frontLeaves = null; // the leaves of the front doors: only seen from indoors, as the outside has its own
   function build() {
+    const BLOCK = '#b4afa5', blockM = new Mesher(true); // the courts, outdoors
     const wallM = new Mesher(true), floorM = new Mesher(true), ceilM = new Mesher(true);
     const plain = new Mesher(), glassM = new Mesher(), signM = new Mesher(true);
     const tileUV = (x, z) => { const [u, v] = toUV(x, z); return [u / FLOOR_TILE, v / FLOOR_TILE]; };
@@ -1047,31 +1134,190 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       const [x1, z1] = toXZ(ua, (va + vb) / 2), [x2, z2] = toXZ(ub, (va + vb) / 2);
       m.bar(x1, z1, x2, z2, Math.abs(vb - va), y0, y1, hex, opts);
     };
+    const keepLeft = [], fronts = [];
+    swings.length = 0;
+    const lined = (q, j) => q.sp?.role === 'stairs' && cores.some((c) => c.sp[j] === q.sp && c.real[j].s1 - c.side[j].s1 > 0.06); // the panel goes on the lining
+    if (cfg.detail) for (const core of cores) if (core.sp[top]) core.sp[top].skylit = true;
     const env = { PAL, plain, toUV, toXZ, P, solidSeg, contains, boxUV, cores, lifts, flights, F, roofAt, track: trackHall, plate: (...a) => plate(...a), rake, wallM, CEIL, cfg };
     const fittings = createFittings(env);
     if (extra?.fittings) Object.assign(fittings, extra.fittings(env, { ...fittings }));
 
     // -- a solid wall, floor to ceiling
-    function wall(Fj, x1, z1, x2, z2, { t = 0.14, y0 = Fj.y, y1 = Fj.y + CEIL, solid = true, extend = 0 } = {}) {
+    function wall(Fj, x1, z1, x2, z2, { t = 0.14, y0 = Fj.y, y1 = Fj.y + CEIL, solid = true, extend = 0, hex = [PAL.wall, PAL.wall], noSkirt = [false, false] } = {}) {
       let dx = x2 - x1, dz = z2 - z1;
       const len = Math.hypot(dx, dz);
       if (len < 0.02) return;
       dx /= len; dz /= len;
-      const ax = x1 - dx * extend, az = z1 - dz * extend, bx = x2 + dx * extend, bz = z2 + dz * extend;
+      const [ea, eb] = Array.isArray(extend) ? extend : [extend, extend]; // a different length at each end
+      const ax = x1 - dx * ea, az = z1 - dz * ea, bx = x2 + dx * eb, bz = z2 + dz * eb;
       const nx = (-dz * t) / 2, nz = (dx * t) / 2;
-      const u0 = (x1 * dx + z1 * dz - extend) / WALL_TILE, u1 = u0 + (len + extend * 2) / WALL_TILE;
+      const u0 = (x1 * dx + z1 * dz - ea) / WALL_TILE, u1 = u0 + (len + ea + eb) / WALL_TILE;
       const v0 = (y0 - Fj.y) / CEIL, v1 = (y1 - Fj.y) / CEIL;
       // on the side of a floor that steps down, the wall goes on below and its skirting would hang over the steps: plain there
       const low = y0 < Fj.y - 0.1, yp = Math.min(y1, Fj.y + 0.95), vp = 0.95 / CEIL;
       for (const s of [1, -1]) {
-        const face = (ya, yb, va, vb) => wallM.quad([ax + nx * s, ya, az + nz * s], [bx + nx * s, ya, bz + nz * s], [bx + nx * s, yb, bz + nz * s], [ax + nx * s, yb, az + nz * s], PAL.wall, { uv: [[u0, va], [u1, va], [u1, vb], [u0, vb]] });
-        if (low && contains(rake.sp, (x1 + x2) / 2 + (nx / t) * s * 0.8, (z1 + z2) / 2 + (nz / t) * s * 0.8)) { face(y0, yp, vp, vp); if (y1 > yp) face(yp, y1, vp, v1); } else face(y0, y1, v0, v1);
+        const face = (ya, yb, va, vb) => (hex[s > 0 ? 0 : 1] === BLOCK ? blockM : wallM).quad([ax + nx * s, ya, az + nz * s], [bx + nx * s, ya, bz + nz * s], [bx + nx * s, yb, bz + nz * s], [ax + nx * s, yb, az + nz * s], hex[s > 0 ? 0 : 1], { uv: [[u0, va], [u1, va], [u1, vb], [u0, vb]] });
+        if (noSkirt[s > 0 ? 0 : 1] && y0 < Fj.y + 0.5) { face(y0, yp, vp, vp); if (y1 > yp) face(yp, y1, vp, v1); } else if (low && contains(rake.sp, (x1 + x2) / 2 + (nx / t) * s * 0.8, (z1 + z2) / 2 + (nz / t) * s * 0.8)) { face(y0, yp, vp, vp); if (y1 > yp) face(yp, y1, vp, v1); } else face(y0, y1, v0, v1);
       }
       const cap = [[0.02, v0], [0.02 + t / WALL_TILE, v0], [0.02 + t / WALL_TILE, v1], [0.02, v1]];
-      wallM.quad([ax + nx, y0, az + nz], [ax - nx, y0, az - nz], [ax - nx, y1, az - nz], [ax + nx, y1, az + nz], PAL.wall, { uv: cap });
-      wallM.quad([bx + nx, y0, bz + nz], [bx - nx, y0, bz - nz], [bx - nx, y1, bz - nz], [bx + nx, y1, bz + nz], PAL.wall, { uv: cap });
+      const end = hex.find((c) => c !== PAL.wall && c !== BLOCK) || hex[0];
+      wallM.quad([ax + nx, y0, az + nz], [ax - nx, y0, az - nz], [ax - nx, y1, az - nz], [ax + nx, y1, az + nz], end, { uv: cap });
+      wallM.quad([bx + nx, y0, bz + nz], [bx - nx, y0, bz - nz], [bx - nx, y1, bz - nz], [bx + nx, y1, bz + nz], end, { uv: cap });
       if (solid) solidSeg(Fj, x1, z1, x2, z2, t / 2);
     }
+
+    // -- what a building checked against photos looks like: the colour of a wall's face, and what is in it
+    const within = (list, j, u, v) => list?.find((q) => q.j.includes(j) && u > q.u[0] && u < q.u[1] && v > q.v[0] && v < q.v[1]);
+    /** The colour of the face of a wall, by what is on that side of it, at a point just off the wall. */
+    const faceHex = (j, q, x, z) => {
+      if (!cfg.detail) return PAL.wall;
+      const [u, v] = toUV(x, z), spot = within(cfg.paint, j, u, v);
+      if (spot) return spot.hex;
+      if (q.out || q.vd?.type === 'court') return BLOCK;
+      if (q.sp?.role === 'stairs') return cfg.stairPaint?.find(([a, b]) => u > a && u < b)?.[2] || PAL.wall;
+      return PAL.wall;
+    };
+    /** The openings listed for the wall from (x1, z1) to (x2, z2): where they are along it, and how high. */
+    const openingsIn = (j, x1, z1, x2, z2, reach = 0.5) => {
+      const len = Math.hypot(x2 - x1, z2 - z1), dx = (x2 - x1) / len, dz = (z2 - z1) / len;
+      return (cfg.windows || []).filter((w) => w.j === j).map((w) => {
+        const [px, pz] = toXZ(...w.at), m = (px - x1) * dx + (pz - z1) * dz;
+        return Math.abs((px - x1) * dz - (pz - z1) * dx) < reach && m - w.w / 2 > 0.05 && m + w.w / 2 < len - 0.05 ? { ...w, t0: m - w.w / 2, t1: m + w.w / 2 } : null;
+      }).filter(Boolean).sort((p, q) => p.t0 - q.t0);
+    };
+    /** A wall with openings in it, framed and glazed unless `bare`. */
+    function pierced(Fj, x1, z1, x2, z2, holes, { bare = false, ...opts } = {}) {
+      const len = Math.hypot(x2 - x1, z2 - z1), dx = (x2 - x1) / len, dz = (z2 - z1) / len;
+      const at = (q, o = 0) => [x1 + dx * q - dz * o, z1 + dz * q + dx * o], y = Fj.y, t = opts.t || 0.14, [ea, eb] = opts.extend || [0, 0];
+      const part = (a, b, o) => { if (b - a > 0.02) wall(Fj, ...at(a), ...at(b), { ...opts, extend: 0, solid: false, ...o }); };
+      let from = -ea;
+      for (const w of holes) {
+        part(from, w.t0);
+        from = w.t1;
+        if (w.y[0] > 0.02) part(w.t0, w.t1, { y1: y + w.y[0] });
+        part(w.t0, w.t1, { y0: y + w.y[1] });
+        if (bare) continue;
+        const [ax, az] = at(w.t0), [bx, bz] = at(w.t1), y0 = y + w.y[0], y1 = y + w.y[1];
+        glassM.quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], PAL.glass);
+        for (const q of [w.t0, w.t1]) plain.bar(...at(q - 0.03), ...at(q + 0.03), t + 0.02, y0, y1, PAL.frame, { top: false });
+        for (const yy of [y0, y1 - 0.05]) plain.bar(ax, az, bx, bz, t + 0.02, yy, yy + 0.05, PAL.frame, { bottom: true });
+        if (w.door) {
+          for (const s of [1, -1]) plain.bar(...at(w.t1 - 0.14, 0.1 * s), ...at(w.t1 - 0.1, 0.1 * s), 0.04, y + 0.9, y + 1.25, '#b9bec4');
+          plain.bar(ax, az, bx, bz, t, y, y + 0.14, PAL.frame);
+        } else if (w.w > 1.1) { const m = (w.t0 + w.t1) / 2; plain.bar(...at(m - 0.025), ...at(m + 0.025), t, y0, y1, PAL.frame, { top: false }); }
+      }
+      part(from, len + eb);
+      if (opts.solid !== false) solidSeg(Fj, x1, z1, x2, z2, t / 2);
+    }
+    /** A flat panel on the face of a wall: from t0 to t1 along it, y0 to y1 up, o out on the side (nx, nz). */
+    const onWall = (x1, z1, dx, dz, nx, nz, t0, t1, y0, y1, o, hex) => plain.quad([x1 + dx * t0 + nx * o, y0, z1 + dz * t0 + nz * o], [x1 + dx * t1 + nx * o, y0, z1 + dz * t1 + nz * o], [x1 + dx * t1 + nx * o, y1, z1 + dz * t1 + nz * o], [x1 + dx * t0 + nx * o, y1, z1 + dz * t0 + nz * o], hex);
+    /** Windows on the face of a room seen from a court (narrow, in blockwork) or from an atrium (with timber panels). */
+    function facade(Fj, ax, az, bx, bz, s, t, style) {
+      const len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len, nx = -dz * s, nz = dx * s, o = t / 2 + 0.01, y = Fj.y;
+      const court = style === 'court', n = Math.floor((len - 0.3) / (court ? 2.3 : 2.25));
+      for (let i = 0; i < n; i++) {
+        const m = ((i + 0.5) * len) / n, px = ax + dx * m, pz = az + dz * m, k = (i + Math.round(Math.abs(px + pz))) % 3;
+        const wide = court ? (k === 1 ? 0.95 : 0.5) : 2.0;
+        if (Fj.doors.some((d) => Math.hypot(d.mx - px, d.mz - pz) < d.w / 2 + wide / 2 + 0.25)) continue;
+        const [u, v] = toUV(px, pz);
+        if (cfg.clear?.some((q) => q.j === Fj.j && u > q.u[0] && u < q.u[1] && v > q.v[0] - 1 && v < q.v[1] + 1)) continue;
+        const patch = (a, b, y0, y1, out, hex) => onWall(ax, az, dx, dz, nx, nz, m + a, m + b, y + y0, y + y1, o + out, hex);
+        const pane = (a, b, y0, y1) => {
+          patch(a, b, y0, y1, 0, PAL.frame);
+          patch(a + 0.06, b - 0.06, y0 + 0.06, y1 - 0.06, 0.006, court ? '#54666e' : '#62737a');
+          if (b - a > 0.8) patch(a + 0.06, b - 0.06, y0 + 0.55, y0 + 0.6, 0.012, PAL.frame);
+        };
+        const board = (a, b, y0, y1) => patch(a, b, y0, y1, 0.004, '#c98a5b');
+        if (court) {
+          pane(-wide / 2, wide / 2, 0.75, 2.45);
+          const e = wide / 2 + 0.08;
+          plain.bar(px - dx * e + nx * o, pz - dz * e + nz * o, px + dx * e + nx * o, pz + dz * e + nz * o, 0.12, y + 0.68, y + 0.75, '#8d8981', { bottom: true });
+        } else if (k === 0) {
+          pane(-0.95, 0.15, 0.55, 2.25); board(0.15, 0.85, 0.55, 2.6);
+        } else if (k === 1) pane(-0.2, 0.2, 0.55, 2.5);
+        else { board(-0.95, -0.3, 0.4, 2.6); pane(-0.3, 0.3, 0.55, 2.25); pane(0.6, 0.95, 0.55, 2.25); }
+      }
+    }
+    /** The row of pale dots on a big pane, so nobody walks into it. */
+    const dots = (x1, z1, x2, z2, y, to = plain) => {
+      const len = Math.hypot(x2 - x1, z2 - z1), n = Math.floor((len - 0.08) / 0.13), dx = (x2 - x1) / len, dz = (z2 - z1) / len, r = 0.042;
+      for (let i = 0; i < n; i++) {
+        const m = len / 2 + (i - (n - 1) / 2) * 0.13, c = (k) => { const a = (k + 0.5) * (Math.PI / 4); return [x1 + dx * (m + Math.cos(a) * r), y + Math.sin(a) * r, z1 + dz * (m + Math.cos(a) * r)]; };
+        to.quad(c(0), c(1), c(2), c(3), '#c9d3d6'); to.quad(c(0), c(3), c(4), c(7), '#c9d3d6'); to.quad(c(4), c(5), c(6), c(7), '#c9d3d6');
+      }
+    };
+
+    // -- doors made like the real ones: a leaf drawn through at(t, y, o), t metres from its hinge and o out of its face
+    const LOOKS = {
+      timber: { rail: 0.11, foot: 0.24, hex: '#a0592f', edge: '#86481f', kick: true },
+      black: { rail: 0.075, foot: 0.13, hex: PAL.frame, edge: PAL.frame },
+      solid: { hex: '#a0592f', edge: '#86481f', trim: '#6d3a1b', kick: true },
+      white: { hex: '#edebe6', edge: '#d3cfc7', trim: '#b5845c', kick: true },
+    };
+    function leaf(m, g, at, w, look, hex = LOOKS[look].hex) {
+      const L = LOOKS[look], h = DOOR_H - 0.05, T = 0.023;
+      const slab = (t0, t1, y0, y1, c, o = T) => {
+        for (const s of [o, -o]) m.quad(at(t0, y0, s), at(t1, y0, s), at(t1, y1, s), at(t0, y1, s), c);
+        for (const q of [t0, t1]) m.quad(at(q, y0, o), at(q, y0, -o), at(q, y1, -o), at(q, y1, o), c, { k: 0.85 });
+      };
+      if (L.rail) {
+        slab(0.01, L.rail, 0.01, h, hex); slab(w - L.rail, w - 0.005, 0.01, h, hex);
+        slab(L.rail, w - L.rail, 0.01, L.foot, hex); slab(L.rail, w - L.rail, h - L.rail, h, hex);
+        g.quad(at(L.rail, L.foot, 0), at(w - L.rail, L.foot, 0), at(w - L.rail, h - L.rail, 0), at(L.rail, h - L.rail, 0), PAL.glass);
+        const p = at(L.rail, 1.08, 0), q = at(w - L.rail, 1.08, 0);
+        dots(p[0], p[2], q[0], q[2], p[1], m);
+        slab(w - 0.085, w - 0.035, 0.85, 1.3, '#b4b8bb', 0.05);
+      } else {
+        slab(0.01, w - 0.005, 0.01, h, hex);
+        if (w > 0.6) {
+          slab(w - 0.36, w - 0.17, 0.72, 1.72, L.trim, T + 0.004); slab(w - 0.33, w - 0.2, 0.75, 1.69, PAL.vision, T + 0.008);
+          slab(w - 0.16, w - 0.04, 0.98, 1.01, '#9ca2a8', 0.06); slab(w - 0.07, w - 0.04, 0.9, 1.14, '#9ca2a8', T + 0.006);
+        }
+      }
+      if (L.kick) slab(0.02, w - 0.02, 0.02, 0.17, '#8f9499', T + 0.004);
+    }
+    const doorLook = (j, d) => { const [u, v] = toUV(d.mx, d.mz); return cfg.doorLooks?.find((q) => q.j === j && Math.hypot(q.at[0] - u, q.at[1] - v) < 0.6); };
+    const louvre = (Fj, d, h) => {
+      const y = Fj.y + DOOR_H, e = 0.05, bar = (w, y0, y1, hex) => plain.bar(d.x1 - d.dx * e, d.z1 - d.dz * e, d.x2 + d.dx * e, d.z2 + d.dz * e, w, y0, y1, hex, { bottom: true });
+      bar(0.17, y, y + h, '#2b2320');
+      for (let q = 0.06; q < h - 0.03; q += 0.07) bar(0.2, y + q, y + q + 0.02, '#4a3d37');
+    };
+    /** Doors people walk through: a pair (or one leaf), a glazed panel beside them and glass above. The leaves that are shut open as a walker comes up. */
+    function doorSet(Fj, d, q) {
+      const L = LOOKS[q.look], y = Fj.y, P0 = 0.08, top = q.over || DOOR_H, at = (t) => [d.x1 + d.dx * t, d.z1 + d.dz * t];
+      const post = (t, y1 = top) => plain.bar(...at(t - P0 / 2), ...at(t + P0 / 2), 0.13, y, y + y1, L.edge, { top: false });
+      const head = (t0, t1, h) => plain.bar(...at(t0), ...at(t1), 0.13, y + h - 0.06, y + h, L.edge, { bottom: true });
+      const pane = (t0, t1, y0, y1) => { const [ax, az] = at(t0), [bx, bz] = at(t1); glassM.quad([ax, y + y0, az], [bx, y + y0, bz], [bx, y + y1, bz], [ax, y + y1, az], PAL.glass); };
+      const s0 = q.side || 0;
+      post(P0 / 2); post(d.w - P0 / 2);
+      head(0, d.w, DOOR_H); head(0, d.w, top);
+      if (q.over) pane(0, d.w, DOOR_H, top);
+      if (s0) {
+        post(s0 + P0 / 2);
+        if (q.look === 'timber') { plain.bar(...at(P0), ...at(s0), 0.07, y, y + 0.92, L.hex); pane(P0, s0, 0.92, DOOR_H); } else { head(P0, s0, 0.16); pane(P0, s0, 0.1, DOOR_H); dots(...at(P0), ...at(s0), y + 1.08); }
+        solidSeg(Fj, ...at(0), ...at(s0 + P0), 0.05);
+      }
+      const a = s0 ? s0 + P0 : P0, b = d.w - P0, w = q.single ? b - a : (b - a) / 2, hex = q.pink ? '#ecd9d2' : L.hex;
+      for (const i of q.single ? [0] : [0, 1]) {
+        const [hx, hz] = at(i ? b : a), e = i ? -1 : 1, ex = d.dx * e, ez = d.dz * e;
+        const ox = d.nx * q.to, oz = d.nz * q.to, A = 1.5; // the way it opens, and how far
+        if (!q.shut.includes(i)) {
+          const cx = ex * Math.cos(A) + ox * Math.sin(A), cz = ez * Math.cos(A) + oz * Math.sin(A);
+          const held = (t, yy, o) => [hx + cx * t - cz * o, y + yy, hz + cz * t + cx * o];
+          if (q.front) { const m = new Mesher(), g = new Mesher(); leaf(m, g, held, w, q.look, hex); fronts.push([m, g]); } else leaf(plain, glassM, held, w, q.look, hex);
+          continue;
+        }
+        const m = new Mesher(), g = new Mesher();
+        leaf(m, g, (t, yy, o) => [t, yy, o], w, q.look, hex);
+        const shut = Math.atan2(-ez, ex), wide = Math.atan2(-oz, ox), turn = Math.sin(wide - shut) > 0 ? A : -A;
+        swings.push({ m, g, x: hx, y, z: hz, mx: d.mx, mz: d.mz, j: Fj.j, shut, turn, open: 0, node: null });
+      }
+      if (q.louvre) louvre(Fj, d, q.louvre);
+      if (!q.front) wall(Fj, d.x1, d.z1, d.x2, d.z2, { y0: y + top, solid: false, hex: doorHex(Fj.j, d) });
+      if (q.keepLeft) for (const s of [1, -1]) keepLeft.push([d.mx + d.nx * 0.09 * s, y + 2.28, d.mz + d.nz * 0.09 * s, d.nx * s, d.nz * s]);
+    }
+    /** The colours of the wall over a door, on each side. */
+    const doorHex = (j, d) => [faceHex(j, d.a, d.mx + d.nx * 0.12, d.mz + d.nz * 0.12), faceHex(j, d.b, d.mx - d.nx * 0.12, d.mz - d.nz * 0.12)];
 
     // -- glazing in a dark frame
     function glazing(Fj, x1, z1, x2, z2, { y0 = Fj.y, y1 = Fj.y + CEIL, solid = true, bay = 1.6, transom = true, sill = 0.1, frame = PAL.frame } = {}) {
@@ -1088,6 +1334,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         plain.bar(mx - dx * 0.035, mz - dz * 0.035, mx + dx * 0.035, mz + dz * 0.035, 0.11, y0, y1, frame, { top: false });
       }
       if (solid) solidSeg(Fj, x1, z1, x2, z2, 0.06);
+      if (cfg.detail && solid && len > 0.5) dots(x1, z1, x2, z2, y0 + 1.2);
     }
 
     // -- a balustrade: dark slats under a timber handrail
@@ -1144,8 +1391,19 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
 
     const isTall = (q) => !!(q.vd ? q.vd.type === 'tall' : q.sp && q.sp.tall);
     const glassAt = (x, z) => { const [u, v] = toUV(x, z); return (cfg.glassAt || []).some(([gu, gv, r]) => Math.hypot(u - gu, v - gv) < r); };
-    const wallKind = (a, b, x, z) => {
+    const wallKind = (a, b, x, z, j, alongV) => {
       if (a.vd && b.vd) return null;
+      if (cfg.detail) {
+        const [u, v] = toUV(x, z), spot = within(cfg.kinds, j, u, v), court = (q) => q.out || q.vd?.type === 'court';
+        if (spot) return spot.kind === 'open' ? null : spot.kind;
+        if ((a.deck && b.vd) || (b.deck && a.vd)) return 'rail';
+        if ((a.deck || b.deck) && court(a) && court(b)) return 'glass';
+        // the stairwells and the corridors of the west wings have solid outside walls with narrow windows
+        if ((a.sp?.role === 'stairs' && court(b)) || (b.sp?.role === 'stairs' && court(a))) return 'wall';
+        if (v > 24 && alongV && (a.lit || b.lit) && court(a.lit ? b : a)) return 'slots';
+        // the corridor on the top floor looks into the atria through a glazed screen
+        if (j === top && (a.vd || b.vd)?.type === 'atrium' && (a.lit || b.lit)) return 'screen';
+      }
       // glazing belongs to corridors, atria and stairs: a practice hall keeps solid walls
       const walk = a.lit || b.lit, vd = a.vd || b.vd, out = a.out || b.out;
       if (cfg.outer && out && (isTall(a) || isTall(b))) return cfg.outer(...toUV(x, z));
@@ -1176,7 +1434,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       // ---- floors, and the ceiling they make for the storey below
       for (const sp of Fj.solid) {
         if (sp.role === 'lift') continue;
-        const hex = cfg.floors?.[sp.fit] || FLOORS[sp.fit] || (sp.role === 'stairs' ? PAL.core : sp.k === 'hall' ? PAL.hall : PAL.room);
+        const hex = cfg.floors?.[sp.fit] || FLOORS[sp.fit] || (sp.n && sp.n === cfg.entrance ? PAL.entrance : null) || (sp.k === 'deck' ? '#7b8084' : null) || (sp.role === 'stairs' ? PAL.core : sp.k === 'hall' ? PAL.hall : PAL.room);
         for (const rings of floorPolys(sp, j)) {
           if (sp.fit !== 'track' && sp !== rake.sp) floorM.poly(rings, y, hex, { uvOf: tileUV });
           if (j > 0) ceilM.poly(rings, y - SLAB, PAL.ceiling, { uvOf: tileUV });
@@ -1214,7 +1472,7 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
           // the edge of the floor round the opening
           for (const ring of vd.rings) for (let i = 0; i < ring.length; i++) {
             const a = ring[i], b = ring[(i + 1) % ring.length];
-            plain.quad([a[0], y - SLAB, a[1]], [b[0], y - SLAB, b[1]], [b[0], y + 0.02, b[1]], [a[0], y + 0.02, a[1]], PAL.fascia);
+            plain.quad([a[0], y - SLAB, a[1]], [b[0], y - SLAB, b[1]], [b[0], y + 0.02, b[1]], [a[0], y + 0.02, a[1]], !cfg.detail || j < top ? PAL.fascia : vd.type === 'court' ? BLOCK : PAL.wall);
           }
         }
         // a glazed roof over the atrium, where it stops rising
@@ -1235,28 +1493,71 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         const len = Math.hypot(x2 - x1, z2 - z1);
         if (len < 0.05) continue;
         const dx = (x2 - x1) / len, dz = (z2 - z1) / len, nx = -dz, nz = dx;
-        const n = Math.max(1, Math.ceil(len / 0.8));
+        const n = Math.max(1, Math.ceil(len / (cfg.detail ? 0.4 : 0.8)));
         const runs = [];
-        for (let i = 0; i < n; i++) {
-          const t = ((i + 0.5) / n) * len, mx = x1 + dx * t, mz = z1 + dz * t;
+        const beside = (t) => {
+          const mx = x1 + dx * t, mz = z1 + dz * t;
           const qa = sideAt(Fj, mx + nx * 0.4, mz + nz * 0.4), qb = sideAt(Fj, mx - nx * 0.4, mz - nz * 0.4);
-          let kind = wallKind(qa, qb, mx, mz);
+          let kind = wallKind(qa, qb, mx, mz, j, Math.abs(dx * vnx + dz * vnz) > 0.9);
+          const ha = faceHex(j, qa, mx + nx * 0.12, mz + nz * 0.12), hb = faceHex(j, qb, mx - nx * 0.12, mz - nz * 0.12);
           if (kind === 'wall' && glassAt(mx, mz)) kind = 'glassAt';
           // beside a hall that rises to the roof, the wall goes on up to it
           const rise = !roofAt || j < top ? 0 : isTall(qa) && isTall(qb) ? (kind === 'rail' ? 0 : 1) : isTall(qa) || isTall(qb) ? 1 : 0;
           const deep = !!rake.sp && (qa.sp === rake.sp || qb.sp === rake.sp);
-          const last = runs[runs.length - 1];
-          if (last && last.kind === kind && last.rise === rise && last.deep === deep) last.t1 = ((i + 1) / n) * len; else runs.push({ kind, rise, deep, t0: (i / n) * len, t1: ((i + 1) / n) * len });
+          return { kind, rise, deep, ha, hb, qa, qb };
+        };
+        const alike = (p, q) => p.kind === q.kind && p.rise === q.rise && p.deep === q.deep && (!cfg.detail || (p.ha === q.ha && p.hb === q.hb && p.qa.sp === q.qa.sp && p.qb.sp === q.qb.sp));
+        for (let i = 0; i < n; i++) {
+          const here = beside(((i + 0.5) / n) * len), last = runs[runs.length - 1];
+          let from = (i / n) * len;
+          if (last && !alike(last, here) && cfg.detail) {
+            let lo = ((i - 0.5) / n) * len, hi = ((i + 0.5) / n) * len;
+            for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (alike(last, beside(m))) lo = m; else hi = m; }
+            last.t1 = from = (lo + hi) / 2;
+          }
+          if (last && alike(last, here)) last.t1 = ((i + 1) / n) * len; else runs.push({ ...here, t0: from, t1: ((i + 1) / n) * len });
         }
         for (const r of runs) {
           const ax = x1 + dx * r.t0, az = z1 + dz * r.t0, bx = x1 + dx * r.t1, bz = z1 + dz * r.t1;
           const t = ext ? 0.3 : 0.14;
-          if (r.kind === 'wall') wall(Fj, ax, az, bx, bz, { t, extend: t / 2, y0: y - (r.deep ? rake.drop : 0) });
-          else if (r.kind === 'glass') glazing(Fj, ax, az, bx, bz, r.rise ? { bay: 2.4 } : undefined);
+          let past = [0, 0]; // how far the wall runs on at each end
+          if (cfg.detail && (r.kind === 'wall' || r.kind === 'slots')) {
+            const l = r.t1 - r.t0, holes = openingsIn(j, ax, az, bx, bz), shaft = (q) => j > 0 && q.sp?.role === 'stairs';
+            // past the corner at the ends of the whole wall, just short of the face of the wall it meets there
+            const goesOn = (x, z) => [...floor.walls, ...floor.doors].some((w) => (w[1] !== x1 || w[2] !== z1 || w[3] !== x2 || w[4] !== z2) && Math.min(Math.hypot(w[1] - x, w[2] - z), Math.hypot(w[3] - x, w[4] - z)) < 0.03 && Math.abs((w[3] - w[1]) * dz - (w[4] - w[2]) * dx) < 0.05 * Math.hypot(w[3] - w[1], w[4] - w[2]));
+            past = [r.t0 < 0.01 && !goesOn(x1, z1) ? t / 2 - 0.03 : 0, r.t1 > len - 0.01 && !goesOn(x2, z2) ? t / 2 - 0.03 : 0];
+            const opts = { t, hex: [r.ha, r.hb], noSkirt: [shaft(r.qa), shaft(r.qb)], extend: past };
+            if (r.kind === 'slots') for (let i = 0, k = Math.floor(l / 2.4); i < k; i++) {
+              const m = ((i + 0.5) * l) / k, px = ax + dx * m, pz = az + dz * m;
+              if (!Fj.doors.some((d) => Math.hypot(d.mx - px, d.mz - pz) < d.w / 2 + 0.5)) holes.push({ t0: m - 0.22, t1: m + 0.22, w: 0.44, y: [0.7, 2.5] });
+            }
+            if (holes.length) pierced(Fj, ax, az, bx, bz, holes, opts); else wall(Fj, ax, az, bx, bz, opts);
+            for (const [q, o, s, h] of [[r.qa, r.qb, 1, r.ha], [r.qb, r.qa, -1, r.hb]]) {
+              // the bright (or timber) panel on the low side of a window, on the inner face
+              if (h !== BLOCK && !lined(q, j)) for (const w of holes) if (w.panel) {
+                const low = toUV(ax + dx, az + dz)[1] < toUV(ax, az)[1], p0 = low ? w.t1 : w.t0 - w.panel.w;
+                onWall(ax, az, dx, dz, nx * s, nz * s, p0, p0 + w.panel.w, y + w.y[0], y + w.y[1], t / 2 + 0.008, w.panel.hex);
+              }
+              if (o.sp?.k !== 'room' || o.sp.role || holes.length) continue;
+              if (h === BLOCK) facade(Fj, ax, az, bx, bz, s, t, 'court');
+              else if (j > 0 && (q.vd?.type === 'atrium' || (q.sp?.k === 'hall' && q.sp.rings.length > 1))) facade(Fj, ax, az, bx, bz, s, t, 'atrium');
+            }
+          } else if (r.kind === 'cafe') glazing(Fj, ax, az, bx, bz, { y1: y + 2.6, bay: 1.5 });
+          else if (r.kind === 'screen') glazing(Fj, ax, az, bx, bz, { frame: '#b9814f', bay: 1.15, transom: false, sill: 0.14 });
+          else if (r.kind === 'wall') wall(Fj, ax, az, bx, bz, { t, extend: t / 2, y0: y - (r.deep ? rake.drop : 0) });
+          else if (r.kind === 'glass') {
+            glazing(Fj, ax, az, bx, bz, r.rise ? { bay: 2.4 } : undefined);
+            // a timber handrail along the corridor's glass
+            if (cfg.detail && j > 0 && r.t1 - r.t0 > 1) for (const [q, s] of [[r.qa, 0.12], [r.qb, -0.12]]) if (q.sp?.k === 'hall') plain.bar(ax + nx * s, az + nz * s, bx + nx * s, bz + nz * s, 0.045, y + 0.9, y + 0.95, PAL.handrail, { bottom: true });
+          }
           else if (r.kind === 'glassAt') glazing(Fj, ax, az, bx, bz, { frame: cfg.frame || PAL.frame, bay: 1.2 });
           if (r.rise) toRoof(ax, az, bx, bz, y + CEIL, r.kind === 'glass');
           // through the thickness of the floor above, so a stairwell shows no slot at each floor, but not quite to the top of it, where it would show as a thin line
-          if (j < top && r.kind && r.kind !== 'rail') plain.bar(ax - dx * (t / 2), az - dz * (t / 2), bx + dx * (t / 2), bz + dz * (t / 2), r.kind === 'glass' ? 0.1 : t, y + CEIL, y + H - 0.015, r.kind === 'glass' ? PAL.frame : PAL.wall, { top: false });
+          if (cfg.detail && j < top && (r.kind === 'wall' || r.kind === 'slots')) for (const [s, h] of [[1, r.ha], [-1, r.hb]]) {
+            const ox = (nx * s * t) / 4, oz = (nz * s * t) / 4;
+            plain.bar(ax - dx * past[0] + ox, az - dz * past[0] + oz, bx + dx * past[1] + ox, bz + dz * past[1] + oz, t / 2, y + CEIL, y + H - ((s > 0 ? r.qa : r.qb).sp?.role === 'stairs' ? 0 : 0.015), h, { top: false });
+          } else if (r.kind === 'cafe') continue;
+          else if (j < top && r.kind && r.kind !== 'rail') plain.bar(ax - dx * (t / 2), az - dz * (t / 2), bx + dx * (t / 2), bz + dz * (t / 2), r.kind === 'glass' ? 0.1 : t, y + CEIL, y + H - 0.015, r.kind === 'glass' ? PAL.frame : PAL.wall, { top: false });
           else if (r.kind === 'rail') {
             // leave the head of an atrium stair open
             const l = r.t1 - r.t0, cuts = [];
@@ -1276,6 +1577,21 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
       }
 
       // ---- doors
+      /** The name of the room (or the stairs) beyond an open doorway, on the wall beside it, clear of the next door along. */
+      const signBy = (d) => {
+        for (const [here, there, s] of [[d.a, d.b, 1], [d.b, d.a, -1]]) {
+          if (here.sp.k !== 'hall') continue;
+          const text = there.sp.role === 'stairs' ? 'Stairs' : there.sp.k !== 'hall' ? there.sp.n : '';
+          if (!text) continue;
+          const sx = d.nx * s, sz = d.nz * s, W = 0.56;
+          const hang = (cx, cz, yy, w) => { if (!extra?.sign?.({ room: there.sp, j, x: cx + sx * 0.07, y, z: cz + sz * 0.07, nx: sx, nz: sz })) plate(text, cx + sx * 0.07, cz + sz * 0.07, sx, sz, yy, w); };
+          const onIt = (cx, cz) => find(Fj.solid, cx + sx * 0.4, cz + sz * 0.4) === here.sp && find(Fj.solid, cx - sx * 0.4, cz - sz * 0.4) !== here.sp;
+          const clear = (cx, cz) => Fj.doors.every((o) => o === d || distToSeg(cx, cz, o.x1, o.z1, o.x2, o.z2) > W / 2 + 0.08);
+          const spots = [[d.x2, d.z2, 1], [d.x1, d.z1, -1]].map(([px, pz, e]) => [px + d.dx * 0.5 * e, pz + d.dz * 0.5 * e]).filter((c) => onIt(...c));
+          const free = spots.find((c) => clear(...c));
+          if (free) hang(...free, y + 1.65, W); else if (spots.length) hang(d.mx, d.mz, y + DOOR_H + 0.22, Math.min(W, d.w)); // no room beside it: over the door
+        }
+      };
       for (const d of Fj.doors) {
         const { a, b } = d;
         const both = a.walk && b.walk;
@@ -1284,6 +1600,8 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
           for (const [px, pz] of [[d.x1, d.z1], [d.x2, d.z2]]) plain.bar(px - d.dx * 0.035, pz - d.dz * 0.035, px + d.dx * 0.035, pz + d.dz * 0.035, depth, y, y + DOOR_H, hex, { top: false });
           plain.bar(d.x1, d.z1, d.x2, d.z2, depth, y + DOOR_H - 0.07, y + DOOR_H, hex, { bottom: true });
         };
+        const q0 = doorLook(j, d);
+        if (outdoor && q0?.front) { doorSet(Fj, d, q0); glazing(Fj, d.x1, d.z1, d.x2, d.z2, { y0: y + DOOR_H, solid: false, sill: 0.08 }); continue; }
         if (outdoor) {
           const main = isExit(d);
           glazing(Fj, d.x1, d.z1, d.x2, d.z2, { y0: y + DOOR_H, solid: false, transom: false, sill: 0.08 });
@@ -1298,7 +1616,8 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
           continue;
         }
         // the wall over the door, and under it where the floor beyond steps down
-        wall(Fj, d.x1, d.z1, d.x2, d.z2, { y0: y + DOOR_H, solid: false });
+        if (both && q0) { doorSet(Fj, d, q0); if (!q0.side) signBy(d); continue; }
+        wall(Fj, d.x1, d.z1, d.x2, d.z2, { y0: y + DOOR_H, solid: false, hex: doorHex(j, d) });
         if (rake.sp && (a.sp === rake.sp || b.sp === rake.sp)) wall(Fj, d.x1, d.z1, d.x2, d.z2, { y0: y - rake.drop, y1: y - 0.01, solid: false });
         if (roofAt && j === top && (isTall(a) || isTall(b))) toRoof(d.x1, d.z1, d.x2, d.z2, y + CEIL, false);
         if (!a.walk && !b.walk) { wall(Fj, d.x1, d.z1, d.x2, d.z2, { y1: y + DOOR_H, solid: false }); continue; }
@@ -1335,27 +1654,27 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
               solidSeg(Fj, px, pz, qx, qz, 0.03);
             }
           }
-          for (const [here, there, s] of [[a, b, 1], [b, a, -1]]) {
-            if (here.sp.k !== 'hall') continue;
-            const text = there.sp.role === 'stairs' ? 'Stairs' : there.sp.k !== 'hall' ? there.sp.n : '';
-            if (!text) continue;
-            for (const [px, pz, e] of [[d.x2, d.z2, 1], [d.x1, d.z1, -1]]) {
-              const cx = px + d.dx * 0.5 * e, cz = pz + d.dz * 0.5 * e;
-              const sx = d.nx * s, sz = d.nz * s;
-              if (find(Fj.solid, cx + sx * 0.4, cz + sz * 0.4) !== here.sp || find(Fj.solid, cx - sx * 0.4, cz - sz * 0.4) === here.sp) continue; // no wall there
-              if (!extra?.sign?.({ room: there.sp, j, x: cx + sx * 0.07, y, z: cz + sz * 0.07, nx: sx, nz: sz })) plate(text, cx + sx * 0.07, cz + sz * 0.07, sx, sz, y + 1.65, 0.56);
-              break;
-            }
-          }
+          signBy(d);
           continue;
         }
         // a closed door with the room's number on it
         const room = a.walk ? b.sp : a.sp;
         const side = a.walk ? 1 : -1;
         const lift = room.role === 'lift';
-        const leaf = lift ? PAL.lift : PAL.timber;
+        if (q0 && !lift) {
+          const e = 0.04, draw = (t0, w, flip) => leaf(plain, glassM, (p, yy, o) => { const q = flip ? t0 + w - p : t0 + p; return [d.x1 + d.dx * q + d.nx * o, y + yy, d.z1 + d.dz * q + d.nz * o]; }, w, q0.look);
+          jamb(LOOKS[q0.look].edge, 0.2);
+          if (q0.narrow) { draw(e, q0.narrow, true); draw(e + q0.narrow, d.w - e * 2 - q0.narrow, true); } else draw(e, d.w - e * 2, false);
+          // the dark room beyond the glass
+          if (q0.look === 'timber') plain.quad(...[[0.14, 0.2], [d.w - 0.14, 0.2], [d.w - 0.14, 1.95], [0.14, 1.95]].map(([p, yy]) => [d.x1 + d.dx * p - d.nx * 0.06 * side, y + yy, d.z1 + d.dz * p - d.nz * 0.06 * side]), '#59666b');
+          if (q0.louvre) louvre(Fj, d, q0.louvre);
+          if (room.n) plate(room.n, d.mx + d.nx * 0.03 * side, d.mz + d.nz * 0.03 * side, d.nx * side, d.nz * side, y + 1.86, 0.42);
+          solidSeg(Fj, d.x1, d.z1, d.x2, d.z2, 0.07);
+          continue;
+        }
+        const slab = lift ? PAL.lift : PAL.timber;
         jamb(lift ? PAL.frame : PAL.timberDark, 0.2);
-        plain.bar(d.x1 + d.dx * 0.035, d.z1 + d.dz * 0.035, d.x2 - d.dx * 0.035, d.z2 - d.dz * 0.035, 0.05, y + 0.01, y + DOOR_H - 0.07, leaf, { top: false, ends: false });
+        plain.bar(d.x1 + d.dx * 0.035, d.z1 + d.dz * 0.035, d.x2 - d.dx * 0.035, d.z2 - d.dz * 0.035, 0.05, y + 0.01, y + DOOR_H - 0.07, slab, { top: false, ends: false });
         const double = d.w > 1.45 || lift;
         const face = (t0, t1, y0, y1, hex, proud = 0.03) => {
           const ax = d.x1 + d.dx * t0 + d.nx * proud * side, az = d.z1 + d.dz * t0 + d.nz * proud * side;
@@ -1462,11 +1781,12 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         for (const [s, b0, t0] of [pts[0], pts[pts.length - 1]]) plain.quad(A(s, lo, b0), A(s, hi, b0), A(s, hi, t0), A(s, lo, t0), PAL.steel);
       };
       // blockwork from the floor up to a sloping top: the space under a flight, closed in
+      const own = core.sp.findIndex(Boolean), ownHex = faceHex(own, { sp: core.sp[own] }, A(0.5, 0)[0], A(0.5, 0)[2]);
       const under = (Fj, s0, c0, s1, c1, h0, h1) => {
         const a = A(s0, c0), b = A(s1, c1);
         const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
         if (len < 0.02 || (h0 < 0.02 && h1 < 0.02)) return;
-        wallM.quad([a[0], Fj.y, a[2]], [b[0], Fj.y, b[2]], [b[0], Fj.y + h1, b[2]], [a[0], Fj.y + h0, a[2]], PAL.wall, { uv: [[0, 0], [len / WALL_TILE, 0], [len / WALL_TILE, h1 / CEIL], [0, h0 / CEIL]] });
+        wallM.quad([a[0], Fj.y, a[2]], [b[0], Fj.y, b[2]], [b[0], Fj.y + h1, b[2]], [a[0], Fj.y + h0, a[2]], ownHex, { uv: [[0, 0], [len / WALL_TILE, 0], [len / WALL_TILE, h1 / CEIL], [0, h0 / CEIL]] });
       };
       // balusters under a timber rail from s = 0 at height ya to s = run at height yb; against a wall, the rail alone on brackets
       const rail = (c, ya, yb, wall = 0) => {
@@ -1493,7 +1813,9 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
         const up = storey(core, j), down = storey(core, j - 1);
         const stand = !down && up; // the foot of the stair: floor all round it
         // guards across the level landing wherever no flight leaves it
-        const spans = [[-WELL, WELL]];
+        const newel = cfg.detail && stand;
+        const spans = newel ? [] : [[-WELL, WELL]];
+        if (newel) { box(-0.1, -0.02, -0.13, -0.05, y, y + 1.07, PAL.steel); box(-0.11, -0.01, -0.14, -0.04, y + 1.07, y + 1.11, PAL.handrail); }
         if (!up) spans.push([side.lo ? side.c0 : -half, -WELL]);
         if (down) { const from = core.reach(j - 1).top; if (side.hi && side.c1 - from > 0.1) spans.push([from, side.c1]); }
         spans.sort((p, q) => p[0] - q[0]);
@@ -1504,6 +1826,36 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
           if (from != null && a - to < 0.02) to = Math.max(to, b); else { flush(); from = a; to = b; }
         }
         flush();
+        if (cfg.evenStairs && (up || down)) {
+          // the lining that keeps the stairwell straight, on the floors where the room is wider than the stair
+          const real = core.real[j], mid = A(core.end / 2, 0), hex = faceHex(j, { sp: core.sp[j] }, mid[0], mid[2]), both = [hex, hex];
+          const line = (s0, c0, s1, c1, holes = []) => {
+            const a = A(s0, c0), b = A(s1, c1), opts = { t: 0.02, hex: both, solid: false, noSkirt: [j > 0, j > 0] };
+            if (holes.length) pierced(Fj, a[0], a[2], b[0], b[2], holes, { ...opts, bare: true }); else wall(Fj, a[0], a[2], b[0], b[2], opts);
+            if (j < top) plain.bar(a[0], a[2], b[0], b[2], 0.02, y + CEIL, y + H, hex, { top: false });
+          };
+          for (const [c, r] of [[side.c0, real.c0], [side.c1, real.c1]]) {
+            if (Math.abs(c - r) < 0.06) continue;
+            // from the first step, or past a door in that wall
+            let from = 0.02;
+            for (const d of Fj.doors) for (const [x, z] of [[d.x1, d.z1], [d.x2, d.z2]]) { const [s, cc] = core.sOf(x, z); if (Math.abs(cc - r) < 0.25 && s > 0 && s < 1) from = Math.max(from, s + 0.05); }
+            line(from, c, real.s1, c); line(from, c, from, r);
+            block(Fj, from, c, from, r, 0.02);
+          }
+          const deep = real.s1 - side.s1;
+          if (deep > 0.06) {
+            const a = A(side.s1, real.c0), b = A(side.s1, real.c1), holes = openingsIn(j, a[0], a[2], b[0], b[2], 0.9);
+            line(side.s1, real.c0, side.s1, real.c1, holes);
+            const len = Math.hypot(b[0] - a[0], b[2] - a[2]), dx = (b[0] - a[0]) / len, dz = (b[2] - a[2]) / len;
+            const p = (q, o, h) => [a[0] + dx * q + core.ax * o, y + h, a[2] + dz * q + core.az * o];
+            for (const w of holes) {
+              const tint = w.panel?.hex || hex, [y0, y1] = w.y, n = -0.02;
+              for (const q of [w.t0, w.t1]) plain.quad(p(q, 0, y0), p(q, deep, y0), p(q, deep, y1), p(q, 0, y1), tint);
+              for (const h of w.y) plain.quad(p(w.t0, 0, h), p(w.t1, 0, h), p(w.t1, deep, h), p(w.t0, deep, h), hex);
+              if (w.panel) { const low = toUV(b[0], b[2])[1] < toUV(a[0], a[2])[1], q0 = low ? w.t1 : w.t0 - w.panel.w, q1 = q0 + w.panel.w; plain.quad(p(q0, n, y0), p(q1, n, y0), p(q1, n, y1), p(q0, n, y1), tint); }
+            }
+          }
+        }
         if (down) {
           // the edge of the floor round the opening, and a guard wherever it is not a wall
           const hole = core.hole(j);
@@ -1663,11 +2015,12 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     const basic = (opts) => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...opts });
     group = new THREE.Group();
     group.name = `inside-${building.id}`;
-    extra?.dress?.({ ...env, group, H, CEIL, find, sideAt, walkable, tools: fittings.tools });
+    extra?.dress?.({ ...env, keepLeft, group, H, CEIL, find, sideAt, walkable, tools: fittings.tools });
     group.add(
       floorM.mesh(basic({ map: floorTexture() }), 'floors'),
       ceilM.mesh(basic({ map: ceilingTexture() }), 'ceilings'),
       wallM.mesh(basic({ map: wallTexture(CEIL) }), 'walls'),
+      ...(blockM.pos.length ? [blockM.mesh(basic({ map: blockTexture(CEIL) }), 'blockwork')] : []),
       plain.mesh(basic(), 'fittings'),
       signM.mesh(basic({ map: sheet }), 'plates'),
     );
@@ -1676,6 +2029,14 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     const glass = glassM.mesh(basic({ transparent: true, opacity: 0.2, depthWrite: false }), 'glass');
     glass.renderOrder = 4;
     group.add(glass);
+    if (swings.length || fronts.length) {
+      const solid = basic(), clear = basic({ transparent: true, opacity: 0.2, depthWrite: false });
+      const pair = (m, g, to) => { const a = m.mesh(solid, 'door-leaf'), b = g.mesh(clear, 'door-glass'); a.renderOrder = 20; b.renderOrder = 4; to.add(a, b); };
+      for (const s of swings) { s.node = new THREE.Group(); s.node.position.set(s.x, s.y, s.z); s.node.rotation.y = s.shut; pair(s.m, s.g, s.node); group.add(s.node); }
+      frontLeaves = new THREE.Group();
+      for (const [m, g] of fronts) pair(m, g, frontLeaves);
+      group.add(frontLeaves);
+    }
     group.visible = false;
     scene.add(group);
     drawPlans();
@@ -1817,11 +2178,13 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     if (on && !group) build();
     if (!group || st.active) return;
     throughDoors(on);
+    if (frontLeaves) frontLeaves.visible = false;
     group.visible = on;
   }
   function enter({ floor, x, z, yaw, door = 0, glide = false } = {}) {
     if (!group) build();
     throughDoors(false);
+    if (frontLeaves) frontLeaves.visible = true;
     group.visible = true;
     st.active = true;
     lastHop = 0; jumper.reset();
@@ -1895,6 +2258,12 @@ export function createInside({ scene, camera, canvas, building, floorY, baseY, o
     euler.set(st.pitch, st.yaw, 0);
     want.setFromEuler(euler);
     camera.quaternion.slerp(want, k);
+    for (const s of swings) {
+      const d = Math.hypot(st.x - s.mx, st.z - s.mz), to = s.j === floorOf(st.y) && d < (s.open > 0.5 ? 2.6 : 2.1) ? 1 : 0;
+      if (s.open === to) continue;
+      s.open = to > s.open ? Math.min(1, s.open + dt / 0.45) : Math.max(0, s.open - dt / 0.9);
+      s.node.rotation.y = s.shut + s.turn * s.open * s.open * (3 - 2 * s.open);
+    }
     notify(false);
     drawMap();
     // walking out through an open outside door leaves the building
